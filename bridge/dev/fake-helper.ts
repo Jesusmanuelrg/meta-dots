@@ -24,7 +24,7 @@ const bots: Bots = { app: "Fake Bots", names: ["Ada", "Bo", "Cy"], picked: 0, wo
 function look(name: string, color: string, lobes: number): BotLook {
   const outline = Array.from({ length: LOOK.angles }, (_, step) => 0.72 + 0.1 * Math.cos((lobes * 2 * Math.PI * step) / LOOK.angles));
   const eye = (x: number) => ({ x, y: -0.12, length: 0.24, width: 0.1, angle: Math.PI / 2 });
-  return { name, color, outline, eyes: [eye(-0.16), eye(0.16)] };
+  return { name, color, outline, eyes: [eye(-0.16), eye(0.16)], darkEyes: false };
 }
 
 emit("status", { needs: null });

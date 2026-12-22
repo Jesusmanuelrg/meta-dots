@@ -39,6 +39,8 @@ export function parseBots(json: string): Bots {
   return v;
 }
 
+const isPng = (v: unknown) => typeof v === "string" && v.length <= LOOK.maxSkinBase64 && /^iVBORw0KGgo[A-Za-z0-9+/]*=*$/.test(v);
+
 function parseLooks(json: string): BotLook[] {
   const v = JSON.parse(json);
   const numbers = (list: unknown[]) => list.every((n) => typeof n === "number" && Number.isFinite(n));
@@ -53,7 +55,9 @@ function parseLooks(json: string): BotLook[] {
         numbers(look.outline) &&
         Array.isArray(look.eyes) &&
         look.eyes.length <= 2 &&
-        look.eyes.every((e: any) => numbers([e?.x, e?.y, e?.length, e?.width, e?.angle])),
+        look.eyes.every((e: any) => numbers([e?.x, e?.y, e?.length, e?.width, e?.angle])) &&
+        typeof look.darkEyes === "boolean" &&
+        (look.skin === undefined || isPng(look.skin)),
     );
   if (!ok) throw new Error("invalid looks record");
   return v;

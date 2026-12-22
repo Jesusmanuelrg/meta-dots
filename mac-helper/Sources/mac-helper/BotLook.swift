@@ -17,10 +17,15 @@ struct BotLook: Codable, Equatable {
     /// right. Like every length here it is in halves of the square the character sits in.
     let outline: [Double]
     let eyes: [Eye]
+    let darkEyes: Bool
+    /// A picture of a character that wears something, as PNG: BotSkin.swift.
+    var skin: Data?
 
     /// Whether both can be the same character, measured twice.
     func isLike(_ other: BotLook) -> Bool {
-        eyes.count == other.eyes.count && !clearlyDiffers(from: other, by: 1) && zip(eyes, other.eyes).allSatisfy { abs($0.length - $1.length) < 0.04 }
+        guard eyes.count == other.eyes.count, !clearlyDiffers(from: other, by: 1) else { return false }
+        if skin != nil || other.skin != nil { return BotSkin.alike(skin, other.skin) }
+        return zip(eyes, other.eyes).allSatisfy { abs($0.length - $1.length) < 0.04 }
     }
 
     /// `by` widens what counts as the same, for a look taken at fewer pixels per point.
@@ -36,65 +41,48 @@ struct BotLook: Codable, Equatable {
     }
 }
 
-/// The looks taken so far, kept between runs with the pixels per point they were taken at. A character measured on
-/// a display with one pixel per point is half as fine as on the Mac's own, and too coarse for its eyes. So a look is
-/// replaced by one taken at fewer pixels per point only when the character has clearly changed.
-enum LookCache {
-    struct Kept: Codable {
-        let look: BotLook
-        let scale: Double
-    }
-
-    private static func file() -> URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("mac-helper/looks-\(BotApp.bundleID).json")
-    }
-
-    static func read() -> [Kept] {
-        (try? JSONDecoder().decode([Kept].self, from: Data(contentsOf: file()))) ?? []
-    }
-
-    static func write(_ kept: [Kept]) {
-        let file = file()
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(kept).write(to: file, options: .atomic)
-    }
-}
-
 enum BotLooks {
     static let angles = 128 // LOOK.angles in protocol.ts
-    private static let room: CGFloat = 1.1 // the square's side, in sides of the character
+    private static let room = 1.1 // the square's side, in sides of the character
 
     /// For a character that cannot be told from what is around it, such as a black one on black.
     static func plain(_ name: String) -> BotLook {
         let eyes = [-0.16, 0.16].map { BotLook.Eye(x: $0, y: -0.1, length: 0.28, width: 0.16, angle: Double.pi / 2) }
-        return BotLook(name: name, color: "#000000", outline: [Double](repeating: 0.8, count: angles), eyes: eyes)
+        return BotLook(name: name, color: "#000000", outline: [Double](repeating: 0.8, count: angles), eyes: eyes, darkEyes: false)
     }
 
     /// nil when the character cannot be told from what is around it. `eyes` is empty for one caught with its eyes shut.
-    static func look(of bot: FoundBot, in buffer: CVPixelBuffer, windowSize: CGSize) -> BotLook? {
-        guard CVPixelBufferGetPlaneCount(buffer) == 2, windowSize.width > 0 else { return nil }
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard let lumaBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 0), let chromaBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { return nil }
-        let luma = lumaBase.assumingMemoryBound(to: UInt8.self), chroma = chromaBase.assumingMemoryBound(to: UInt8.self)
-        let lumaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), chromaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
-        let scale = CGFloat(CVPixelBufferGetWidth(buffer)) / windowSize.width
-        let box = bot.rect.insetBy(dx: -2, dy: -2)
-        let x0 = max(Int(box.minX * scale), 0), y0 = max(Int(box.minY * scale), 0)
-        let width = min(Int(box.width * scale), CVPixelBufferGetWidth(buffer) - x0), height = min(Int(box.height * scale), CVPixelBufferGetHeight(buffer) - y0)
-        guard width > 8, height > 8 else { return nil }
+    /// `dressed`: the character may wear something, or be one that a colour, an outline and two eyes do not describe.
+    static func look(of bot: FoundBot, in buffer: CVPixelBuffer, windowSize: CGSize, dressed: Bool) -> BotLook? {
+        guard let cut = Cutout(of: bot.rect, in: buffer, windowSize: windowSize) else { return nil }
+        let plain = measure(cut, background: Int(bot.background))
+        if dressed, let look = BotSkin.look(named: bot.name, in: cut, plain: plain) { return look }
+        guard let plain else { return nil }
+        let (outline, eyes) = standing(plain.outline, plain.eyes)
+        return BotLook(name: bot.name, color: hex(plain.colour), outline: rounded(outline), eyes: eyes, darkEyes: plain.darkEyes)
+    }
 
+    /// A character as one colour, one outline and its eyes, as they are in the picture.
+    struct Plain {
+        let area: Area
+        let colour: Colour
+        let outline: [Double]
+        let eyes: [BotLook.Eye]
+        let darkEyes: Bool
+        /// The least any of the eyes fills of the bar it is taken for.
+        let eyeFill: Double
+    }
+
+    private static func measure(_ cut: Cutout, background: Int) -> Plain? {
+        let width = cut.width, height = cut.height
         // A character is one flat colour, or one flat grey, on a flat background. Whichever sets it apart is measured,
         // as a share of what the character itself has: 1 in its body, 0 around it, between the two on its edge.
         var colour = [Int](repeating: 0, count: width * height), grey = colour
         var light = colour // how much lighter than the background
-        for y in 0..<height {
-            for x in 0..<width {
-                let c = ((y0 + y) / 2) * chromaRow + ((x0 + x) & ~1)
-                colour[y * width + x] = max(abs(Int(chroma[c]) - 128), abs(Int(chroma[c + 1]) - 128))
-                light[y * width + x] = Int(luma[(y0 + y) * lumaRow + x0 + x]) - Int(bot.background)
-                grey[y * width + x] = abs(light[y * width + x])
-            }
+        for at in cut.luma.indices {
+            colour[at] = max(abs(cut.cb[at] - 128), abs(cut.cr[at] - 128))
+            light[at] = cut.luma[at] - background
+            grey[at] = abs(light[at])
         }
         let byColour = colour.filter { $0 > 24 }.count * 4 > width * height
         let apart = byColour ? colour : grey
@@ -137,35 +125,33 @@ enum BotLooks {
             if y < height - 1 { stack.append(at + width) }
         }
         var eye = [Bool](repeating: false, count: width * height)
-        var sumX = 0.0, sumY = 0.0, sumL = 0, sumCb = 0, sumCr = 0, inside = 0, bodies = 0
+        var sumX = 0.0, sumY = 0.0, sumL = 0, sumCb = 0, sumCr = 0, inside = 0, bodies = 0, eyeLuma = 0
         for y in 0..<height {
             for x in 0..<width where !outside[y * width + x] {
                 let at = y * width + x
                 sumX += Double(x); sumY += Double(y); inside += 1
-                guard body[at] else { eye[at] = true; share[at] = 1; continue }
-                let c = ((y0 + y) / 2) * chromaRow + ((x0 + x) & ~1)
-                sumL += Int(luma[(y0 + y) * lumaRow + x0 + x]); sumCb += Int(chroma[c]); sumCr += Int(chroma[c + 1]); bodies += 1
+                guard body[at] else { eye[at] = true; share[at] = 1; eyeLuma += cut.luma[at]; continue }
+                sumL += cut.luma[at]; sumCb += cut.cb[at]; sumCr += cut.cr[at]; bodies += 1
             }
         }
         guard bodies > 0 else { return nil }
         let middleX = sumX / Double(inside) + 0.5, middleY = sumY / Double(inside) + 0.5
-        let half = Double(max(width, height)) * Double(room) / 2
-
-        let area = Area(width: width, height: height, middleX: middleX, middleY: middleY, half: half)
-        let (outline, eyes) = standing(outline(of: share, badge: badge, in: area), eyes(in: eye, bodySize: inside, area))
-        let color = hex(luma: Double(sumL) / Double(bodies), cb: Double(sumCb) / Double(bodies), cr: Double(sumCr) / Double(bodies))
-        return BotLook(name: bot.name, color: color, outline: outline.map { ($0 * 1000).rounded() / 1000 }, eyes: eyes)
+        let area = Area(width: width, height: height, middleX: middleX, middleY: middleY)
+        let mean = Colour(luma: Double(sumL) / Double(bodies), cb: Double(sumCb) / Double(bodies), cr: Double(sumCr) / Double(bodies))
+        let (eyes, fill) = eyes(in: eye, bodySize: inside, area)
+        return Plain(area: area, colour: mean, outline: outline(of: share, badge: badge, in: area), eyes: eyes,
+                     darkEyes: Double(eyeLuma) / Double(max(inside - bodies, 1)) < mean.luma, eyeFill: fill)
     }
 
     /// The pixels that were cut out, and the body in them. `half` is half the side of the square it sits in.
-    private struct Area {
+    struct Area {
         let width: Int, height: Int
         let middleX: Double, middleY: Double
-        let half: Double
+        var half: Double { Double(max(width, height)) * room / 2 }
     }
 
     /// From far out along each direction inwards to where the share crosses a half, between pixels.
-    private static func outline(of share: [Double], badge: [Bool], in area: Area) -> [Double] {
+    static func outline(of share: [Double], badge: [Bool], in area: Area) -> [Double] {
         let (width, height, middleX, middleY, half) = (area.width, area.height, area.middleX, area.middleY, area.half)
         func shareAt(_ x: Double, _ y: Double) -> Double {
             let fx = x - 0.5, fy = y - 0.5
@@ -180,7 +166,7 @@ enum BotLooks {
             var radius = half, before = 0.0
             while radius > 0 {
                 let x = middleX + cos(angle) * radius, y = middleY + sin(angle) * radius
-                if x >= 0, y >= 0, Int(x) < width, Int(y) < height, badge[Int(y) * width + Int(x)] { covered[step] = true }
+                if x >= 0, y >= 0, Int(x) < width, Int(y) < height, !badge.isEmpty, badge[Int(y) * width + Int(x)] { covered[step] = true }
                 let now = shareAt(x, y)
                 if now >= 0.5 { return (radius + 0.5 * (now - 0.5) / max(now - before, 0.001)) / half }
                 before = now
@@ -206,9 +192,9 @@ enum BotLooks {
     }
 
     /// Each eye is a rounded bar: its middle, the direction it is longest in, and its two sizes.
-    private static func eyes(in eye: [Bool], bodySize inside: Int, _ area: Area) -> [BotLook.Eye] {
+    private static func eyes(in eye: [Bool], bodySize inside: Int, _ area: Area) -> ([BotLook.Eye], fill: Double) {
         let (width, height, middleX, middleY, half) = (area.width, area.height, area.middleX, area.middleY, area.half)
-        var eyes: [BotLook.Eye] = []
+        var found: [(eye: BotLook.Eye, fill: Double)] = []
         var seen = [Bool](repeating: false, count: width * height)
         for start in eye.indices where eye[start] && !seen[start] {
             var cells: [(Double, Double)] = []
@@ -228,10 +214,12 @@ enum BotLooks {
             for (x, y) in cells { xx += (x - cx) * (x - cx); yy += (y - cy) * (y - cy); xy += (x - cx) * (y - cy) }
             let angle = 0.5 * atan2(2 * xy, xx - yy)
             let along = cells.map { ($0.0 - cx) * cos(angle) + ($0.1 - cy) * sin(angle) }, across = cells.map { -($0.0 - cx) * sin(angle) + ($0.1 - cy) * cos(angle) }
-            eyes.append(BotLook.Eye(x: (cx - middleX) / half, y: (cy - middleY) / half, length: (along.max()! - along.min()! + 1) / half,
-                                    width: (across.max()! - across.min()! + 1) / half, angle: angle))
+            let length = along.max()! - along.min()! + 1, wide = across.max()! - across.min()! + 1
+            let bar = wide * max(length - wide, 0) + Double.pi / 4 * wide * wide
+            found.append((BotLook.Eye(x: (cx - middleX) / half, y: (cy - middleY) / half, length: length / half, width: wide / half, angle: angle), Double(cells.count) / bar))
         }
-        return Array(eyes.sorted { $0.length * $0.width > $1.length * $1.width }.prefix(2)).sorted { $0.x < $1.x }
+        let largest = found.sorted { $0.eye.length * $0.eye.width > $1.eye.length * $1.eye.width }.prefix(2)
+        return (largest.map(\.eye).sorted { $0.x < $1.x }, largest.map(\.fill).min() ?? 1)
     }
 
     /// Grok Bot shows a bot that is not the open one leaning to a side. The glasses draw it standing: its outline is
@@ -254,10 +242,11 @@ enum BotLooks {
         return (standing, upright)
     }
 
-    /// BT.709, video range.
-    private static func hex(luma: Double, cb: Double, cr: Double) -> String {
-        let l = (luma - 16) * 255 / 219, b = (cb - 128) * 255 / 224, r = (cr - 128) * 255 / 224
-        let rgb = [l + 1.5748 * r, l - 0.1873 * b - 0.4681 * r, l + 1.8556 * b].map { Int(min(max($0, 0), 255)) }
-        return String(format: "#%02x%02x%02x", rgb[0], rgb[1], rgb[2])
+    static func hex(_ colour: Colour) -> String {
+        "#" + colour.rgb.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func rounded(_ outline: [Double]) -> [Double] {
+        outline.map { ($0 * 1000).rounded() / 1000 }
     }
 }

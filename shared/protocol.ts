@@ -8,7 +8,8 @@ export type HelperStatus = { needs: "Screen Recording" | "Accessibility" | null 
 
 // The helper watches the window of a desktop app that shows the wearer's bots as characters and has no API. It tells
 // the glasses which bots there are and what each character looks like: its colour, its outline and its eyes, measured
-// from the window's picture. The glasses draw and animate the characters themselves. Nothing is taken from the app's files.
+// from the window's picture. A character that wears something comes with a small picture of itself, cut out of the
+// window's. The glasses draw and animate the characters themselves. Nothing is taken from the app's files.
 export type Bots = {
   app: string; // the app's name, or "" while its window is not found
   names: string[]; // every bot seen since the helper started, in the order first seen, so an index keeps its meaning
@@ -27,8 +28,12 @@ export type BotLook = {
   color: string; // #rrggbb
   outline: number[]; // how far the body reaches in each of LOOK.angles directions, evenly spaced, the first pointing right
   eyes: { x: number; y: number; length: number; width: number; angle: number }[]; // at most two, the left one first. `angle` is of the long side
+  darkEyes: boolean;
+  // The square as PNG in base64, for a character that the numbers above do not describe: with glasses, a hat, a pattern,
+  // other eyes, or a pet. Its alpha is the character's shape. `eyes` is then empty unless they are two that can blink.
+  skin?: string;
 };
-export const LOOK = { angles: 128 };
+export const LOOK = { angles: 128, maxSkinBase64: 400_000 };
 
 // A talk is one stretch of the wearer speaking. The glasses record it as one WebM/Opus stream and send it in chunks,
 // as binary WebSocket messages, between talk on and talk off. The Mac plays it into the virtual microphone.

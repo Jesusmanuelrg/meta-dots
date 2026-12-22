@@ -8,7 +8,8 @@
     "build": "swift build -c release --package-path mac-helper",
     "test": "bun test bridge",
     "typecheck": "tsc",
-    "look": "bun mac-helper/check/look.ts"
+    "look": "bun mac-helper/check/look.ts",
+    "dressed": "mac-helper/check/dressed.sh"
   },
   "devDependencies": {
     "@types/bun": "^1.3.0",

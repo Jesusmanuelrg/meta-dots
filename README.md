@@ -63,7 +63,7 @@ glasses (web page)  <── WebSocket ──>  bridge (Bun)  <── stdio ─�
 - `glasses` draws the character, records the microphone and reads the Neural Band.
 - `shared/protocol.ts` is the contract between the three.
 
-**The character.** The helper measures it from the window's picture (`BotLook.swift`): its colour, how far its body reaches in 128 directions, and its two eyes as rounded bars. The glasses get those numbers and no picture, and draw the character with WebGL (`glasses/blob.js`) as a fan of 128 triangles lit like a solid. It breathes, blinks and moves with the bot's voice. This repository holds no artwork from either app. The way of describing a character follows [bloub](https://github.com/jeremy-prt/bloub), without its code or shapes.
+**The character.** The helper measures it from the window's picture (`BotLook.swift`): its colour, how far its body reaches in 128 directions, and its two eyes as rounded bars. The glasses get those numbers, and draw the character with WebGL (`glasses/blob.js`) as a fan of 128 triangles lit like a solid. It breathes, blinks and moves with the bot's voice. A Dot that wears something, or is a pet, is not described by those numbers. Then the glasses also get a small picture of it, cut out of the window (`BotSkin.swift`), and lay it over the same body. This repository holds no artwork from either app. The way of describing a character follows [bloub](https://github.com/jeremy-prt/bloub), without its code or shapes.
 
 **Finding it.** ChatGPT's Dot is found through Accessibility, with the name you gave it. If you change its name, colour or shape, the glasses follow by themselves. Grok Bot's list is read from the picture, with macOS Vision for the names (`BotFinder.swift`).
 
@@ -83,7 +83,7 @@ The access key is the only thing between the internet and your bots. Whoever has
 
 ## Limits
 
-- A character is drawn as one colour, one outline and two bar-shaped eyes. Glasses, headphones, star eyes and pets are not drawn.
+- A Dot with glasses, headphones, a hat, star eyes or a pet's shape is drawn from a small picture of it, about 120 pixels wide as ChatGPT shows it. It is softer than a plain one, and it blinks only if its eyes are ordinary. This was tried with made-up characters (`bun run dressed`), not with every one ChatGPT offers.
 - A picture sent during a call reaches the chat. Whether the bot's voice takes it up at once is not known.
 - The camera has not been tried on the glasses yet.
 - While glasses are connected, every app that records the Mac's input hears them and not your microphone.
@@ -101,9 +101,10 @@ The access key is the only thing between the internet and your bots. Whoever has
 bun run test
 bun run typecheck
 bun run look
+bun run dressed
 ```
 
-`look` runs the real helper against the open app for a few seconds, lists the bots with what it measured, and writes a picture drawn from those numbers. It presses nothing and leaves your input device alone.
+`look` runs the real helper against the open app for a few seconds, lists the bots with what it measured, and writes a picture drawn from those numbers. It presses nothing and leaves your input device alone. `dressed` needs no app: it draws made-up characters, plain and with glasses, headphones or a hat, and checks what the helper takes of each.
 
 ## License
 

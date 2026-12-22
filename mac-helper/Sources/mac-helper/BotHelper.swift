@@ -258,7 +258,7 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
             } else if let dot, let background = BotFinder.background(around: dot.face, in: buffer, windowSize: size) {
                 found = [FoundBot(name: dot.name, rect: dot.face, background: background)]
             }
-            let taken = found.map { ($0.name, BotLooks.look(of: $0, in: buffer, windowSize: size)) }
+            let taken = found.map { ($0.name, BotLooks.look(of: $0, in: buffer, windowSize: size, dressed: BotApp.isChatGPT)) }
             queue.async { [self] in
                 finding = false
                 guard size == windowSizePoints, scale == Double(pixelScale) else { return }
@@ -300,7 +300,7 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
             return
         }
         // A look without two eyes, or taken at fewer pixels per point, is the poorer one unless the body has changed.
-        let asGood = look.eyes.count == 2 && scale >= kept.scale
+        let asGood = (look.eyes.count == 2 || look.skin != nil) && scale >= kept.scale
         if asGood ? scale > kept.scale || !look.isLike(kept.look) : look.clearlyDiffers(from: kept.look, by: 2) {
             looks[name] = LookCache.Kept(look: look, scale: scale)
         }

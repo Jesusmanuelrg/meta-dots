@@ -43,7 +43,7 @@ if (!found?.names.length) {
 const side = 160;
 const sheet = Buffer.alloc(side * side * looks.length);
 for (const [at, look] of looks.entries()) {
-  console.log(`${look.name}: ${look.color}, reaches ${Math.min(...look.outline).toFixed(2)} to ${Math.max(...look.outline).toFixed(2)} of its square, ${look.eyes.length} eyes`);
+  console.log(`${look.name}: ${look.color}, reaches ${Math.min(...look.outline).toFixed(2)} to ${Math.max(...look.outline).toFixed(2)} of its square, ${look.eyes.length} eyes${look.skin ? ", with a skin" : ""}`);
   for (let row = 0; row < side; row++) {
     for (let column = 0; column < side; column++) {
       const x = ((column + 0.5) / side) * 2 - 1;
