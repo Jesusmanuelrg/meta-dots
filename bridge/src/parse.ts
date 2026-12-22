@@ -1,4 +1,3 @@
-// The boundaries: records from the helper and messages from the glasses. Everything past these functions trusts the types.
 import { CHAT_STATES, LOOK, PICTURE, RECORD, type BotLook, type Bots, type Chat, type ClientMsg, type HelperStatus } from "../../shared/protocol.ts";
 
 export type HelperRecord =
@@ -85,7 +84,6 @@ function parseHelperRecord(type: number, body: Buffer): HelperRecord {
   throw new Error(`unknown helper record type ${type}`);
 }
 
-// Returns a function to feed with stdout chunks. It throws when the stream is not in the record format.
 export function createRecordParser(onRecord: (record: HelperRecord) => void) {
   let pending: Buffer = Buffer.alloc(0);
   return (chunk: Uint8Array) => {
@@ -101,7 +99,6 @@ export function createRecordParser(onRecord: (record: HelperRecord) => void) {
   };
 }
 
-// The first three bytes of every JPEG are "/9j/" in base64. The helper reads the picture itself.
 const isJpeg = (v: unknown): v is string => typeof v === "string" && v.length <= PICTURE.maxBase64 && /^\/9j\/[A-Za-z0-9+/]*=*$/.test(v);
 
 export function parseClientMsg(raw: string): ClientMsg | null {

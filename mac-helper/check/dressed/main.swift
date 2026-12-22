@@ -3,7 +3,6 @@ import CoreText
 import CoreVideo
 import Foundation
 
-// Characters drawn as large as ChatGPT draws the Dot, at two pixels per point, on its background and with chat text behind.
 let points = CGSize(width: 220, height: 160), scale: CGFloat = 2
 let face = CGRect(x: 80, y: 40, width: 56, height: 56)
 let middle = CGPoint(x: 108, y: 68)
@@ -40,7 +39,7 @@ struct Case {
     let name: String
     let background: CGFloat
     let dressed: Bool
-    let blinks: Bool // its eyes are two the glasses can shut
+    let blinks: Bool
     let draw: (CGContext) -> Void
 }
 
@@ -89,7 +88,6 @@ let cases = [
     },
 ]
 
-/// The scene in the capture's own format, 4:2:0 BT.709 in video range.
 func picture(of one: Case, shifted: CGFloat = 0) -> CVPixelBuffer {
     let width = Int(points.width * scale), height = Int(points.height * scale)
     var pixels = [UInt8](repeating: 0, count: width * height * 4)

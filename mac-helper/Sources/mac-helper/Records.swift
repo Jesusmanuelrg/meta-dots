@@ -2,10 +2,8 @@ import Foundation
 
 // Mirrors shared/protocol.ts. Stdout carries records only: u32 bodyLength | u8 type | body.
 
-/// HELPER_EXIT_BUSY in protocol.ts.
 let exitBusy: Int32 = 75
 
-/// RECORD in protocol.ts.
 enum RecordType: UInt8 {
     case status = 1
     case log = 2
@@ -15,7 +13,6 @@ enum RecordType: UInt8 {
     case looks = 6
 }
 
-/// HelperStatus in protocol.ts.
 struct Status: Encodable {
     let needs: String?
 
@@ -28,7 +25,6 @@ struct Status: Encodable {
     }
 }
 
-/// Chat in protocol.ts.
 struct ChatStatus: Encodable, Equatable {
     var state: String
     var bot: String
@@ -37,13 +33,11 @@ struct ChatStatus: Encodable, Equatable {
     var thread: [ChatLine] = []
 }
 
-/// ChatLine in protocol.ts.
 struct ChatLine: Encodable, Equatable {
     let from: String
     let text: String
 }
 
-/// Bots in protocol.ts.
 struct BotsStatus: Encodable, Equatable {
     let app: String
     let names: [String]
@@ -83,7 +77,7 @@ final class RecordWriter {
                 if n > 0 {
                     offset += n
                 } else if errno != EINTR && errno != EAGAIN {
-                    exit(0) // the reader is gone
+                    exit(0)
                 }
             }
         }

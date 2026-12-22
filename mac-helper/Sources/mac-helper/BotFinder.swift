@@ -2,11 +2,9 @@ import CoreGraphics
 import CoreVideo
 import Vision
 
-/// One character found in the app's window. `rect` is in points of the window.
 struct FoundBot {
     let name: String
     let rect: CGRect
-    /// Luma of the flat colour around the character, video range.
     let background: UInt8
 }
 
@@ -19,7 +17,6 @@ enum BotFinder {
     private static let lumaContrast = 50
     private static let chromaContrast = 22
 
-    /// Luma of what a round character in `box` sits on: the corners of its box show it.
     static func background(around box: CGRect, in buffer: CVPixelBuffer, windowSize: CGSize) -> UInt8? {
         guard CVPixelBufferGetPlaneCount(buffer) == 2, windowSize.width > 0 else { return nil }
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
@@ -96,7 +93,6 @@ enum BotFinder {
         return found
     }
 
-    /// The text in the list, read on this Mac by Vision. Rects are in points of the window.
     private static func textLines(luma: UnsafePointer<UInt8>, rowBytes: Int, width: Int, height: Int, scale: CGFloat) -> [(text: String, rect: CGRect)] {
         var gray = Data(count: width * height)
         gray.withUnsafeMutableBytes { raw in

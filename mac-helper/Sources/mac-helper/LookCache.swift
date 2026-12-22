@@ -1,8 +1,5 @@
 import Foundation
 
-/// The looks taken so far, kept between runs with the pixels per point they were taken at. A character measured on
-/// a display with one pixel per point is half as fine as on the Mac's own, and too coarse for its eyes. So a look is
-/// replaced by one taken at fewer pixels per point only when the character has clearly changed.
 enum LookCache {
     struct Kept: Codable {
         let look: BotLook

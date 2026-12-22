@@ -17,7 +17,6 @@ if case .unavailable(let reason) = captureLock {
 let helper = BotHelper()
 helper.start()
 
-// The bridge stops the helper with SIGTERM. A talk still open is closed before the helper leaves.
 // Ctrl+C in the terminal that runs the bridge reaches the helper too, as SIGINT, before the bridge can stop it.
 let leaving = [SIGTERM, SIGINT].map { number in
     signal(number, SIG_IGN)

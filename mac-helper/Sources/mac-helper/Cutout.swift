@@ -1,7 +1,6 @@
 import CoreGraphics
 import CoreVideo
 
-/// A colour as the capture has it: BT.709, video range.
 struct Colour {
     let luma: Double, cb: Double, cr: Double
 
@@ -11,7 +10,6 @@ struct Colour {
     }
 }
 
-/// The pixels of one rectangle of the window's picture, row by row, and two points around it.
 struct Cutout {
     let width: Int, height: Int
     let pixelsPerPoint: Double

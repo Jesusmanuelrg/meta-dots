@@ -1,5 +1,3 @@
-// Runs the helper against the real app for a few seconds: lists the bots it finds and what it took of
-// each one's look, and writes the looks side by side as one picture. It leaves the Mac's input device alone and presses nothing.
 // Usage: bun run look [directory for the picture]   (after `bun run build`, with the app open. BOT_APP=grok for Grok Bot)
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +25,7 @@ void (async () => {
   for await (const chunk of helper.stdout) feed(chunk);
 })();
 
-// The first text recognition by a newly built helper takes about half a minute. Then the looks get a few passes to settle.
+// The first text recognition by a newly built helper takes about half a minute.
 const until = performance.now() + 90_000;
 while (!(bots as Bots | null)?.names.length && performance.now() < until) await Bun.sleep(100);
 await Bun.sleep(6000);
@@ -39,7 +37,6 @@ if (!found?.names.length) {
   console.error("no bots found in the window");
   process.exit(1);
 }
-// Each look drawn from its numbers into a square: body in grey, eyes in white.
 const side = 160;
 const sheet = Buffer.alloc(side * side * looks.length);
 for (const [at, look] of looks.entries()) {

@@ -3,15 +3,11 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// A character that one colour, one outline and two bars do not describe: it wears glasses, headphones or a hat, has
-/// other eyes, more colours, or is a pet. The glasses get a small picture of it, cut out of the window's picture, and
-/// lay that over the body they draw.
 enum BotSkin {
-    private static let unlike = 12.0 // how far a colour may be from another, per channel, and still be the same
-    private static let strayShare = 0.03 // of the character's pixels
-    private static let barFill = 0.72 // an oval fills 0.9 of its bar, a star about half
+    private static let unlike = 12.0
+    private static let strayShare = 0.03
+    private static let barFill = 0.72
 
-    /// nil when `plain` says it all.
     static func look(named name: String, in cut: Cutout, plain: BotLooks.Plain?) -> BotLook? {
         let shape = silhouette(cut)
         let size = shape.lazy.filter { $0 }.count
@@ -24,9 +20,7 @@ enum BotSkin {
         }
         let n = Double(size)
         let area = BotLooks.Area(width: cut.width, height: cut.height, middleX: Double(sumX) / n + 0.5, middleY: Double(sumY) / n + 0.5)
-        // Averaged three times, which also evens out the letters that touch the character's edge.
         let soft = (0..<3).reduce(shape.map { $0 ? 1 : 0 }) { now, _ in averaged(now, cut.width) }
-        // Eyes that are two ordinary ones can blink: the glasses cover them with the body's colour.
         let eyes = plain.map { plain in plain.eyes.map { moved($0, from: plain.area, to: area) } } ?? []
         let ordinary = eyes.count == 2 && plain!.eyeFill > barFill && abs(eyes[0].y - eyes[1].y) < 0.12
             && eyes.allSatisfy { $0.length < 0.4 } && abs(eyes[0].length - eyes[1].length) < 0.08
@@ -36,16 +30,12 @@ enum BotSkin {
                        eyes: ordinary ? eyes : [], darkEyes: plain?.darkEyes ?? false, skin: picture)
     }
 
-    /// Whether two pictures show the same character. A character moves a little, so they are compared small.
     static func alike(_ one: Data?, _ other: Data?) -> Bool {
         guard let one, let other else { return one == nil && other == nil }
         let a = small(one), b = small(other)
         return a.count == b.count && zip(a, b).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } < 10 * a.count
     }
 
-    // MARK: Finding the character
-
-    /// Everything that stands out from the background and hangs together, with what it encloses.
     private static func silhouette(_ cut: Cutout) -> [Bool] {
         let (width, height) = (cut.width, cut.height)
         let corners = [0, width - 1, (height - 1) * width, height * width - 1]
@@ -70,11 +60,10 @@ enum BotSkin {
         return outside.map { !$0 }
     }
 
-    /// Whether a colour with some shading and two eye bars account for the pixels of the character.
     private static func describes(_ plain: BotLooks.Plain, _ cut: Cutout, _ shape: [Bool]) -> Bool {
         guard plain.eyeFill > barFill else { return false }
         let (body, area) = (plain.colour, plain.area)
-        let inner = shrunk(shape, cut.width, by: 2) // the edge is mixed with the background
+        let inner = shrunk(shape, cut.width, by: 2)
         let bars = plain.eyes.map { eye in (eye, cos(eye.angle), sin(eye.angle)) }
         let slack = 3 / area.half
         var strays = 0, all = 0
@@ -97,8 +86,6 @@ enum BotSkin {
         BotLook.Eye(x: eye.x + (from.middleX - to.middleX) / to.half, y: eye.y + (from.middleY - to.middleY) / to.half,
                     length: eye.length, width: eye.width, angle: eye.angle)
     }
-
-    // MARK: Shapes, as one flag per pixel
 
     private static func flood(from starts: [Int], _ width: Int, _ seen: inout [Bool], where open: (Int) -> Bool) -> [Int] {
         var reached: [Int] = [], stack = starts
@@ -126,7 +113,6 @@ enum BotSkin {
         grown(shape.map { !$0 }, width, by: steps).map { !$0 }
     }
 
-    /// Each value averaged with its eight neighbours.
     private static func averaged(_ values: [Double], _ width: Int) -> [Double] {
         values.indices.map { at in
             var sum = 0.0, count = 0.0
@@ -140,10 +126,6 @@ enum BotSkin {
         }
     }
 
-    // MARK: The picture
-
-    /// The square the look's lengths are measured in, as PNG with how much of each pixel is the character. Its colours
-    /// run on past the edge, so that no background shows when the glasses enlarge it.
     private static func png(_ cut: Cutout, _ shape: [Bool], _ soft: [Double], _ area: BotLooks.Area) -> Data? {
         let width = cut.width
         let inner = shrunk(shape, width, by: 3)

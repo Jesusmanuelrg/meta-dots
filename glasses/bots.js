@@ -1,32 +1,27 @@
 import { createBlob } from "./blob.js";
 import { createCamera } from "./camera.js";
 
-// Each swipe of the Neural Band arrives as an arrow key: the gesture and its argument.
 export const SWIPES = { ArrowLeft: ["side", -1], ArrowRight: ["side", 1], ArrowUp: ["up"], ArrowDown: ["down"] };
 const SCROLL_BY = 0.6;
-// The views that show the character, and how large: --bot-scale in style.css.
 const FACE_SCALE = { browse: 0.82, menu: 0.7, call: 0.88, listen: 0.42, read: 0.24 };
 const GLIDE_MS = 400;
-const FRAME_MS = 12; // a timer set this much early still meets the next screen refresh
+const FRAME_MS = 12;
 const STATUS = { sending: "Sending", waiting: "Thinking" };
-const UNSENT = ["opening", "listening", "sending"]; // the Mac is still busy with a message
+const UNSENT = ["opening", "listening", "sending"];
 
-// send(msg): to the bridge. startTalk(kind, picture) and stopTalk(): the wearer's microphone, as a call or as a message,
-// which can be about a picture. notice(text): a passing remark.
-// problem(text): why there is no bot to show, or null. voice(): how loud the bot is right now, 0 to 1.
 export function createBots({ send, startTalk, stopTalk, notice, problem, voice }) {
   const $ = (id) => document.getElementById(id);
   const body = document.body;
   const blob = createBlob($("bot-face"));
   const camera = createCamera($("bot-camera"));
-  const looks = new Map(); // by name
+  const looks = new Map();
   let bots = null;
   let chat = null;
-  let at = 0; // index of the bot in view
-  let inView = null; // its name, kept while a restarted helper has not found it yet
+  let at = 0;
+  let inView = null;
   let view = "browse";
   let option = "call";
-  let cameraFrom = "menu"; // the view the camera was opened from
+  let cameraFrom = "menu";
 
   const name = () => bots?.names[at];
 
@@ -74,7 +69,6 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
   function renderThread() {
     const thread = $("bot-thread");
     const lines = chat?.thread ?? [];
-    // Rebuilt only when it changed, so that a scroll is not thrown back to the end.
     const drawn = JSON.stringify(lines);
     if (thread.dataset.lines === drawn) return;
     thread.dataset.lines = drawn;
@@ -89,7 +83,6 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
     thread.scrollTop = thread.scrollHeight;
   }
 
-  // Puts another bot in view. The one in view slides out to one side and the next one in from the other.
   function go(to, from) {
     if (!bots?.names.length) return;
     at = (to + bots.names.length) % bots.names.length;
@@ -130,9 +123,6 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
 
   const scroll = (id, by) => $(id).scrollBy({ top: by * $(id).clientHeight * SCROLL_BY, behavior: "smooth" });
 
-  // What each gesture does in each view. `side` gets -1 for a swipe left and 1 for a swipe right. A gesture a view
-  // leaves out does nothing. Every view but the first has a swipe that goes one step back: down, or left where up
-  // and down scroll. Going back ends what was going on.
   const views = {
     browse: {
       side: (by) => go(at + by, by),
@@ -140,7 +130,6 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
       pinch() {
         if (name() === undefined) return;
         if (bots.canCall) return show("menu");
-        // Without control of the app there is no menu, and a pinch opens the microphone to whatever call is open there.
         if (body.classList.contains("talking")) stopTalk();
         else startTalk("call");
       },
@@ -220,7 +209,6 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
     return bots?.working[at] ? "thinking" : "idle";
   }
 
-  // The picture has the pixels the view shows. It gets fewer only once the glide to a smaller view has ended.
   let side = 0;
   let sideAt = 0;
   function sideNow(ms) {
@@ -230,7 +218,6 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
     return side;
   }
 
-  // The character is drawn only while a view shows it, and no more often than it moves.
   let pending = false;
   const faceShows = () => blob && name() !== undefined && !document.hidden && view in FACE_SCALE;
   function drawFace() {
@@ -254,8 +241,6 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
     onBots(msg) {
       const first = bots === null;
       const known = msg.names.indexOf(inView);
-      // A restarted helper starts without bots, can list them in another order, and picks its first. The one in view
-      // stays, and is picked again.
       if (known >= 0 && known !== msg.picked && !bots.names.length) send({ t: "pick", bot: inView });
       bots = msg;
       at = Math.max(known >= 0 ? known : msg.picked, 0);

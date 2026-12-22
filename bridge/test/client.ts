@@ -1,4 +1,3 @@
-// A pair of glasses for the tests: a real WebSocket to a real bridge, with the stand-in helper behind it.
 import { afterEach } from "bun:test";
 import { join } from "node:path";
 import type { ClientMsg, ServerMsg } from "../../shared/protocol.ts";
@@ -55,7 +54,6 @@ export class TestClient {
     this.ws.send(data);
   }
 
-  // Every message up to and including the first one that matches, in arrival order.
   async through(matches: (msg: Received) => boolean) {
     const deadline = Date.now() + 5000;
     const seen: Received[] = [];
@@ -73,7 +71,6 @@ export class TestClient {
     }
   }
 
-  // The next message of the given type. Other types before it are dropped.
   async next<T extends Received["t"]>(t: T) {
     return (await this.through((msg) => msg.t === t)).at(-1) as Extract<Received, { t: T }>;
   }

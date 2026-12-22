@@ -1,6 +1,5 @@
 import Foundation
 
-/// One line of stdin. HelperCommand in protocol.ts.
 enum Command {
     case pick(String)
     case act(BotAction, picture: Data?)
@@ -17,7 +16,6 @@ enum Command {
     }
 }
 
-/// BotAction in protocol.ts.
 enum BotAction: String {
     case callStart = "call.start"
     case callEnd = "call.end"

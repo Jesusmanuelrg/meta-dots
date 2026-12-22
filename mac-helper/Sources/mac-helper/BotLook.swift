@@ -2,33 +2,26 @@ import CoreGraphics
 import CoreVideo
 import Foundation
 
-/// What a bot's character looks like, measured from the window's picture: its colour, its outline and its eyes.
-/// The glasses draw the character from this, sharp at any size. BotLook in protocol.ts.
 struct BotLook: Codable, Equatable {
     struct Eye: Codable, Equatable {
-        let x: Double, y: Double // its middle, from the body's middle, y downwards
+        let x: Double, y: Double
         let length: Double, width: Double
-        let angle: Double // of its long side, in radians, clockwise from pointing right
+        let angle: Double
     }
 
     let name: String
-    let color: String // #rrggbb
-    /// How far the body reaches from its middle in each of `BotLooks.angles` directions, clockwise from pointing
-    /// right. Like every length here it is in halves of the square the character sits in.
+    let color: String
     let outline: [Double]
     let eyes: [Eye]
     let darkEyes: Bool
-    /// A picture of a character that wears something, as PNG: BotSkin.swift.
     var skin: Data?
 
-    /// Whether both can be the same character, measured twice.
     func isLike(_ other: BotLook) -> Bool {
         guard eyes.count == other.eyes.count, !clearlyDiffers(from: other, by: 1) else { return false }
         if skin != nil || other.skin != nil { return BotSkin.alike(skin, other.skin) }
         return zip(eyes, other.eyes).allSatisfy { abs($0.length - $1.length) < 0.04 }
     }
 
-    /// `by` widens what counts as the same, for a look taken at fewer pixels per point.
     func clearlyDiffers(from other: BotLook, by slack: Double) -> Bool {
         let apart = zip(channels, other.channels).map { abs($0 - $1) }.max() ?? 0
         let moved = zip(outline, other.outline).map { abs($0 - $1) }.reduce(0, +) / Double(max(outline.count, 1))
@@ -42,17 +35,14 @@ struct BotLook: Codable, Equatable {
 }
 
 enum BotLooks {
-    static let angles = 128 // LOOK.angles in protocol.ts
-    private static let room = 1.1 // the square's side, in sides of the character
+    static let angles = 128
+    private static let room = 1.1
 
-    /// For a character that cannot be told from what is around it, such as a black one on black.
     static func plain(_ name: String) -> BotLook {
         let eyes = [-0.16, 0.16].map { BotLook.Eye(x: $0, y: -0.1, length: 0.28, width: 0.16, angle: Double.pi / 2) }
         return BotLook(name: name, color: "#000000", outline: [Double](repeating: 0.8, count: angles), eyes: eyes, darkEyes: false)
     }
 
-    /// nil when the character cannot be told from what is around it. `eyes` is empty for one caught with its eyes shut.
-    /// `dressed`: the character may wear something, or be one that a colour, an outline and two eyes do not describe.
     static func look(of bot: FoundBot, in buffer: CVPixelBuffer, windowSize: CGSize, dressed: Bool) -> BotLook? {
         guard let cut = Cutout(of: bot.rect, in: buffer, windowSize: windowSize) else { return nil }
         let plain = measure(cut, background: Int(bot.background))
@@ -62,23 +52,19 @@ enum BotLooks {
         return BotLook(name: bot.name, color: hex(plain.colour), outline: rounded(outline), eyes: eyes, darkEyes: plain.darkEyes)
     }
 
-    /// A character as one colour, one outline and its eyes, as they are in the picture.
     struct Plain {
         let area: Area
         let colour: Colour
         let outline: [Double]
         let eyes: [BotLook.Eye]
         let darkEyes: Bool
-        /// The least any of the eyes fills of the bar it is taken for.
         let eyeFill: Double
     }
 
     private static func measure(_ cut: Cutout, background: Int) -> Plain? {
         let width = cut.width, height = cut.height
-        // A character is one flat colour, or one flat grey, on a flat background. Whichever sets it apart is measured,
-        // as a share of what the character itself has: 1 in its body, 0 around it, between the two on its edge.
         var colour = [Int](repeating: 0, count: width * height), grey = colour
-        var light = colour // how much lighter than the background
+        var light = colour
         for at in cut.luma.indices {
             colour[at] = max(abs(cut.cb[at] - 128), abs(cut.cr[at] - 128))
             light[at] = cut.luma[at] - background
@@ -88,11 +74,8 @@ enum BotLooks {
         let apart = byColour ? colour : grey
         let full = apart.sorted()[apart.count * 9 / 10]
         guard full > 16 else { return nil }
-        // Dark eyes on a light body stand out more than the body itself when what is around it is light too.
         var share = apart.map { !byColour && $0 > 2 * full ? 0 : min(Double($0) / Double(full), 1) }
         var body = share.map { $0 > 0.5 }
-        // On a dark body an eye is the one thing lighter than the background. A light body has dark eyes, and what
-        // is lighter than the background beside it is the app's text.
         let darkBody = body.indices.reduce(0) { $0 + (body[$1] ? light[$1] : 0) } <= 0
         let lighter = light.map { darkBody && $0 > 6 }
         // ChatGPT lets the chat's text pass behind its character. Measured there, text is at most 0.53 as light as
@@ -102,16 +85,13 @@ enum BotLooks {
             body = share.map { $0 > 0.5 }
         }
 
-        // A grey body can carry a small coloured badge on its edge, as the main bot in Grok Bot does. The badge is not
-        // body, and where it covers the edge the outline is drawn across it.
+        // A grey body can carry a small coloured badge on its edge, as the main bot in Grok Bot does.
         let badge = colour.map { !byColour && $0 > 24 }
         for at in body.indices where badge[at] {
             body[at] = false
             share[at] = 0
         }
 
-        // Everything that is not body and reaches the edge is outside. What is left inside the body is its eyes.
-        // An eye that touches the body's edge is still an eye: the way out does not lead through it.
         var outside = [Bool](repeating: false, count: width * height)
         var stack: [Int] = []
         for y in 0..<height { for x in 0..<width where x == 0 || y == 0 || x == width - 1 || y == height - 1 { stack.append(y * width + x) } }
@@ -143,14 +123,12 @@ enum BotLooks {
                      darkEyes: Double(eyeLuma) / Double(max(inside - bodies, 1)) < mean.luma, eyeFill: fill)
     }
 
-    /// The pixels that were cut out, and the body in them. `half` is half the side of the square it sits in.
     struct Area {
         let width: Int, height: Int
         let middleX: Double, middleY: Double
         var half: Double { Double(max(width, height)) * room / 2 }
     }
 
-    /// From far out along each direction inwards to where the share crosses a half, between pixels.
     static func outline(of share: [Double], badge: [Bool], in area: Area) -> [Double] {
         let (width, height, middleX, middleY, half) = (area.width, area.height, area.middleX, area.middleY, area.half)
         func shareAt(_ x: Double, _ y: Double) -> Double {
@@ -174,7 +152,6 @@ enum BotLooks {
             }
             return 0
         }
-        // Across a badge, and the ring around it, the edge runs straight from one side of it to the other.
         let ring = 3
         let hidden = (0..<angles).map { step in (-ring...ring).contains { covered[(step + $0 + angles) % angles] } }
         if hidden.contains(true), let free = hidden.firstIndex(of: false) {
@@ -187,11 +164,9 @@ enum BotLooks {
                 from = step
             }
         }
-        // One pixel of the picture is a visible step at the glasses' size. Neighbouring directions even it out.
         return outline.indices.map { (outline[($0 + angles - 1) % angles] + 2 * outline[$0] + outline[($0 + 1) % angles]) / 4 }
     }
 
-    /// Each eye is a rounded bar: its middle, the direction it is longest in, and its two sizes.
     private static func eyes(in eye: [Bool], bodySize inside: Int, _ area: Area) -> ([BotLook.Eye], fill: Double) {
         let (width, height, middleX, middleY, half) = (area.width, area.height, area.middleX, area.middleY, area.half)
         var found: [(eye: BotLook.Eye, fill: Double)] = []
@@ -208,7 +183,7 @@ enum BotLooks {
                     stack.append(ny * width + nx)
                 }
             }
-            guard cells.count * 400 > inside else { continue } // a speck is not an eye
+            guard cells.count * 400 > inside else { continue }
             let cx = cells.reduce(0) { $0 + $1.0 } / Double(cells.count), cy = cells.reduce(0) { $0 + $1.1 } / Double(cells.count)
             var xx = 0.0, yy = 0.0, xy = 0.0
             for (x, y) in cells { xx += (x - cx) * (x - cx); yy += (y - cy) * (y - cy); xy += (x - cx) * (y - cy) }
@@ -222,8 +197,7 @@ enum BotLooks {
         return (largest.map(\.eye).sorted { $0.x < $1.x }, largest.map(\.fill).min() ?? 1)
     }
 
-    /// Grok Bot shows a bot that is not the open one leaning to a side. The glasses draw it standing: its outline is
-    /// turned back by the angle its two eyes lean at.
+    /// Grok Bot shows a bot that is not the open one leaning to a side.
     private static func standing(_ outline: [Double], _ eyes: [BotLook.Eye]) -> ([Double], [BotLook.Eye]) {
         guard eyes.count == 2 else { return (outline, eyes) }
         let lean = atan2(eyes[1].y - eyes[0].y, eyes[1].x - eyes[0].x)
@@ -232,8 +206,7 @@ enum BotLooks {
             let low = Int(at.rounded(.down)), part = at - at.rounded(.down)
             return outline[low % angles] * (1 - part) + outline[(low + 1) % angles] * part
         }
-        // A leaning bot also looks away. Standing, it looks at the wearer: its eyes are upright, either side of
-        // its middle, and no higher than a bot that is open has them.
+        // A leaning bot also looks away.
         let between = hypot(eyes[1].x - eyes[0].x, eyes[1].y - eyes[0].y)
         let height = max((-(eyes[0].x + eyes[1].x) * sin(lean) + (eyes[0].y + eyes[1].y) * cos(lean)) / 2, -0.15)
         let upright = [-1.0, 1.0].enumerated().map { index, side in

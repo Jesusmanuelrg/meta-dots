@@ -62,7 +62,6 @@ body {
   transition: --bot-scale 380ms var(--ease), --bot-y 380ms var(--ease), --bot-x 260ms var(--ease);
 }
 
-/* Another bot comes into view: it starts to one side, unseen, and glides in. */
 body.swap-jump {
   --bot-x: calc(var(--swap) * var(--unit) * 16);
   transition: none;
@@ -73,7 +72,6 @@ body.swap-jump #bot-face {
   transition: none;
 }
 
-/* The character is drawn by blob.js into this square. It takes the size and the place of the view. */
 #bot-face {
   position: fixed;
   left: calc(50% - var(--unit) * 50);
@@ -85,7 +83,6 @@ body.swap-jump #bot-face {
   transition: opacity 260ms ease-out;
 }
 
-/* What the wearer is about to show. */
 #bot-camera {
   position: fixed;
   inset: calc(var(--unit) * 8) 0 calc(var(--unit) * 16);
@@ -197,7 +194,6 @@ body.swap-jump #bot-face {
   flex: none;
 }
 
-/* The whole chat: the wearer's lines to the right, the bot's to the left, the app's own notes small in the middle. */
 #bot-thread {
   top: calc(var(--unit) * 4);
   bottom: calc(var(--unit) * 4);

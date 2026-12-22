@@ -1,9 +1,8 @@
 import { PICTURE } from "./protocol.js";
 
-// The glasses' camera. It is on from open() to take() or close(), and `video` shows what it sees.
 export function createCamera(video) {
   let stream = null;
-  let turn = 0; // counts openings, so that one closed while it was opening stays closed
+  let turn = 0;
 
   function close() {
     turn++;
@@ -15,7 +14,6 @@ export function createCamera(video) {
   return {
     close,
 
-    // Throws when the wearer or the browser refuses.
     async open() {
       close();
       const mine = turn;
@@ -27,7 +25,6 @@ export function createCamera(video) {
       await video.play();
     },
 
-    // What the camera sees now, as a JPEG in base64, and the camera goes off. null before its first frame.
     take() {
       if (!stream || !video.videoWidth) return null;
       const canvas = document.createElement("canvas");

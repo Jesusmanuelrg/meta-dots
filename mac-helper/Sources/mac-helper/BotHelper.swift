@@ -4,29 +4,16 @@ import CoreMedia
 import Foundation
 import ScreenCaptureKit
 
-/// Watches the window of the bots app, wherever it is, and tells the glasses which bots there are and
-/// what each one's character looks like, so that they can draw it themselves. Sends what the app plays.
-/// Unless BOT_CONTROL=0 it also calls and messages the bot the wearer picked.
 final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
-    /// BOT_KEEP_MIC=1 leaves the Mac's input alone, for runs that only look.
     private static let takesMic = ProcessInfo.processInfo.environment["BOT_KEEP_MIC"] != "1"
-    /// The glasses act in the app: open a bot's chat, call it, dictate a message to it and send it.
-    /// With BOT_CONTROL=0 the helper presses nothing in the app.
     private static let pressesApp = ProcessInfo.processInfo.environment["BOT_CONTROL"] != "0"
-    /// ChatGPT's one bot is found through Accessibility, Grok Bot's in the picture.
     private static let readsApp = pressesApp || BotApp.isChatGPT
-    /// The voice chat or dictation this helper started in the app. Written on `appQueue` only.
-    /// closing: asked to end, and pressed again at every look until the app shows it gone.
     enum Voice { case none, open, closing }
     private(set) static var voice = Voice.none
-    /// A picture this helper put in the message box is still there. Written on `appQueue` only.
     private static var attached = false
-    /// Only ChatGPT was tried with pictures.
     private static let canShow = pressesApp && BotApp.isChatGPT
-    /// Goes with a picture the wearer said nothing about.
     private static let pictureCaption = "This is what I see right now."
 
-    /// What a helper that leaves owes the Mac: its own call or dictation ended, and the input device put back.
     static func leave() {
         if voice != .none { BotApp.endVoice() }
         if attached, let look = BotApp.look() { BotApp.clearMessageBox(in: look) }
@@ -34,14 +21,12 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         MicRoute.release()
     }
 
-    private static let replyLimit = 6000 // characters
-    private static let threadLimit = 30 // lines
-    private static let sampleRate = 24_000 // APP_AUDIO in protocol.ts
-    /// The picture is only read, to find and measure the bots. Once that is done it is looked at now and then, for a
-    /// character the owner has changed.
+    private static let replyLimit = 6000
+    private static let threadLimit = 30
+    private static let sampleRate = 24_000
     private static let secondsPerFrame = 0.5
     private static let secondsPerFrameSettled = 10.0
-    private static let sightingsToJoin = 2 // a name read once may be a misreading
+    private static let sightingsToJoin = 2
     private static let triesToSettle = 4
     private static let quietPeak: Float = 0.003
     private static let quietAfterNs: UInt64 = 300_000_000
@@ -49,7 +34,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
     private let queue = DispatchQueue(label: "mac-helper.main")
     private let finderQueue = DispatchQueue(label: "mac-helper.finder")
     private let audioQueue = DispatchQueue(label: "mac-helper.audio")
-    /// The app answers Accessibility when it gets to it, so it has a queue of its own.
     private let appQueue = DispatchQueue(label: "mac-helper.app")
     private let writer = RecordWriter()
 
@@ -62,25 +46,21 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
     private var lastBuffer: CVPixelBuffer?
     private var finding = false
 
-    /// Every bot seen since the start, in the order first seen. The list in the app reorders itself, and an index
-    /// the glasses hold must keep its meaning.
     private var roster: [String] = []
     private var sightings: [String: Int] = [:]
     private var looks: [String: LookCache.Kept] = [:]
-    /// The last measurement of each bot. A look counts once two in a row agree: one alone may have caught a blink.
     private var measured: [String: BotLook] = [:]
     private var tries: [String: Int] = [:]
     private var looksSettled: Set<String> = []
     private var settled: Bool { !roster.isEmpty && looksSettled.isSuperset(of: roster) }
     private var slowFrames = false
-    /// ChatGPT's one bot, as its page describes it, with where its picture is in the window. nil while another page is open.
     private var dot: (name: String, face: CGRect)?
     private var picked: String?
     private var working: Set<String> = []
     private var calling = false
     private var canCall = false
     private var refreshing = false
-    private var errand = 0 // counts calls and messages, so that a dropped one reports nothing
+    private var errand = 0
     private var chat = ChatStatus(state: "idle", bot: "", heard: "", reply: "")
     private var sentBots: BotsStatus?
     private var sentLooks: [BotLook] = []
@@ -93,9 +73,7 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         // Listing windows asserts in a process that has not talked to the window server yet. Asking for a display does that.
         _ = CGMainDisplayID()
         queue.async { [self] in
-            // A helper that died left the input on the virtual microphone.
             if let problem = MicRoute.release() { writer.log(problem) }
-            // Each asks the owner when it is missing.
             let seesScreen = CGRequestScreenCaptureAccess()
             let ask = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
             let worksApp = !BotHelper.readsApp || AXIsProcessTrustedWithOptions(ask)
@@ -108,7 +86,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
             guard seesScreen else {
                 return writer.log("Screen Recording is not granted. Grant it in System Settings, then restart the helper.")
             }
-            // The app's voice chat listens to the Mac's input, so that is the virtual microphone while this runs.
             if BotHelper.takesMic, let problem = MicRoute.engage() { writer.log(problem) }
             findWindow()
             let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -137,8 +114,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
             }
         }
     }
-
-    // MARK: The window
 
     private func findWindow() {
         SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { [self] content, error in
@@ -192,8 +167,7 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         writer.log("capturing the window of \(appName), \(Int(windowSizePoints.width))x\(Int(windowSizePoints.height)) points at \(pixelScale)x")
     }
 
-    /// The capture is set up for the window's size and for the pixels per point of the display it is on. A window
-    /// that was resized, or dragged to a display with another pixel density, would be scaled into the old picture,
+    /// A window that was resized, or dragged to a display with another pixel density, would be scaled into the old picture,
     /// and every position in it would be wrong.
     private func followWindow() {
         guard let stream, let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], windowID) as? [[CFString: Any]])?.first,
@@ -235,8 +209,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         exit(1)
     }
 
-    // MARK: The bots
-
     private func tick() {
         ticks += 1
         refreshApp()
@@ -246,7 +218,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
-    /// Finds the bots in the last picture and measures them.
     private func find() {
         guard !finding, let buffer = lastBuffer else { return }
         finding = true
@@ -295,11 +266,9 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
             return
         }
         guard agrees else {
-            // A moving character never agrees with itself. It is looked at again with the next slow frames.
             if givenUp { looksSettled.insert(name) } else { looksSettled.remove(name) }
             return
         }
-        // A look without two eyes, or taken at fewer pixels per point, is the poorer one unless the body has changed.
         let asGood = (look.eyes.count == 2 || look.skin != nil) && scale >= kept.scale
         if asGood ? scale > kept.scale || !look.isLike(kept.look) : look.clearlyDiffers(from: kept.look, by: 2) {
             looks[name] = LookCache.Kept(look: look, scale: scale)
@@ -316,11 +285,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         writer.bots(now)
     }
 
-    // MARK: The app
-
-    /// Whether a call is open, which bots work, what the app has heard of a message, and what the bot has answered.
-    /// Asked twice a second while a call or a message is going on, and every two seconds otherwise: each look makes
-    /// the app describe its window.
     private func refreshApp() {
         guard BotHelper.readsApp, !refreshing, calling || BotHelper.voice == .closing || !["idle", "replied", "failed"].contains(chat.state) || ticks % 4 == 0 else { return }
         refreshing = true
@@ -354,7 +318,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
             queue.async { [self] in
                 refreshing = false
                 dot = look.face.flatMap { face in face.width > 8 ? look.openChat.map { ($0, face) } : nil }
-                // Its owner can give it another name at any time.
                 if let dot, roster != [dot.name] { (roster, picked) = ([dot.name], dot.name) }
                 calling = open
                 canCall = reachable && BotHelper.pressesApp
@@ -371,7 +334,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         writer.chat(now)
     }
 
-    /// Starts a message, a picture in a call, or a call. What an earlier one still has to report no longer counts.
     private func begin(_ now: ChatStatus) -> Int {
         errand += 1
         setChat(now)
@@ -387,7 +349,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         report(ChatStatus(state: "failed", bot: bot, heard: "", reply: problem), for: mine)
     }
 
-    /// Makes the chat of `bot` the open one. Runs on `appQueue`. nil, with the reason logged, when that failed.
     private func openChat(of bot: String) -> BotApp.Look? {
         guard var look = BotApp.look() else {
             writer.log("the app cannot be read. Grant Accessibility to whatever starts the bridge.")
@@ -443,7 +404,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
-    /// Sends a picture to the bot of the open call, as a message in its chat.
     private func showInCall(_ picture: Data?) {
         guard BotHelper.canShow, calling, let bot = picked else { return }
         let mine = begin(ChatStatus(state: "sending", bot: bot, heard: BotHelper.pictureCaption, reply: ""))
@@ -460,7 +420,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
-    /// Runs on `appQueue`. Says what went wrong, or nil. A draft or a file of the owner's in the message box stays theirs.
     private func attach(_ picture: Data?, in look: BotApp.Look, of bot: String) -> String? {
         guard let picture else { return "The picture could not be read" }
         guard look.draft.isEmpty, look.attachments.isEmpty else { return "\(bot) has a draft in its message box" }
@@ -489,7 +448,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
                 return fail("No dictation in the app", with: bot, for: mine)
             }
             BotHelper.voice = .open
-            // What the wearer says before the app listens is lost, so they are told when it does.
             for _ in 0..<15 where BotApp.look()?.button(BotApp.endDictation) == nil { Thread.sleep(forTimeInterval: 0.2) }
             queue.async { [self] in if errand == mine, chat.state == "opening" { setChat(ChatStatus(state: "listening", bot: bot, heard: "", reply: "")) } }
         }
@@ -501,7 +459,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         let mine = begin(ChatStatus(state: "sending", bot: bot, heard: chat.heard, reply: "", thread: thread))
         appQueue.async { [self] in
             guard BotHelper.voice == .open else { return fail("The message could not be started", with: bot, for: mine) }
-            // From here the dictation is pressed shut at every look until the app shows it gone, also if this gives up.
             BotHelper.voice = .closing
             // The app writes the last words after the dictation ends, and late when its window is not in view.
             var draft = "", same = 0, settled: BotApp.Look?
@@ -519,7 +476,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
                 }
                 Thread.sleep(forTimeInterval: 0.15)
             }
-            // A picture can go without a word about it.
             if settled == nil, BotHelper.attached, let look = BotApp.look(), let box = look.messageBox {
                 draft = BotHelper.pictureCaption
                 BotApp.write(draft, in: box)
@@ -527,7 +483,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
             }
             guard let look = settled else { return fail("Nothing was heard", with: bot, for: mine) }
             guard look.has(open: bot) else { return fail("The chat of \(bot) is no longer open, so nothing was sent", with: bot, for: mine) }
-            // Dropped in the meantime: cancelMessage empties the box.
             guard queue.sync(execute: { errand == mine }) else { return }
             if BotHelper.attached {
                 guard BotApp.sendWithPicture() else {
@@ -548,7 +503,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         _ = begin(ChatStatus(state: "idle", bot: was.bot, heard: "", reply: ""))
         guard ["opening", "listening", "sending"].contains(was.state) else { return }
         appQueue.async { [self] in
-            // Sent before this ran, or never started.
             guard BotHelper.voice != .none else { return }
             BotHelper.voice = .closing
             if let look = BotApp.look(), let stop = look.button(BotApp.dropDictation) ?? look.button(BotApp.endDictation) { BotApp.press(stop) }
@@ -557,10 +511,6 @@ final class BotHelper: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
-    // MARK: Sound
-
-    /// What the app plays, as 16 bit samples in the Mac's byte order, which is the little endian the glasses expect.
-    /// Silence is not sent, so the glasses play nothing between answers.
     private func audio(_ sampleBuffer: CMSampleBuffer) {
         try? sampleBuffer.withAudioBufferList { list, _ in
             guard let samples = list.first.map({ UnsafeBufferPointer<Float32>($0) }), !samples.isEmpty else { return }

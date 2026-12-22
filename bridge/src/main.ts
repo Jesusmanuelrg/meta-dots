@@ -11,10 +11,8 @@ if (!APPS.some((known) => known === app)) throw new Error(`BOT_APP is not one of
 
 const helper = process.env.HELPER ?? join(import.meta.dir, "..", "..", "mac-helper", ".build", "release", "mac-helper");
 
-// Whoever has the key can talk to the bots, so there is always one. ACCESS_KEY pins it across restarts.
 const accessKey = process.env.ACCESS_KEY ?? randomBytes(16).toString("hex");
 
-// The wearer's voice is played into this output device. The app listens on its input side.
 const voiceDevice = process.env.VOICE_DEVICE ?? "BlackHole 2ch";
 
 function voicePlayer(): string[] | undefined {

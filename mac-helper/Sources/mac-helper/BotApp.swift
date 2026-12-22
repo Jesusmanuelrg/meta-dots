@@ -1,12 +1,8 @@
 import AppKit
 import ApplicationServices
 
-/// The bots app as Accessibility describes it: its buttons, which chat is open, the message box and the chat's text.
-/// Buttons are pressed and the box is written through Accessibility, without bringing the app forward, also while
-/// its window is on another desktop Space. The titles and class names are the app's own, so a new version of the
-/// app can break this.
-///
-/// Two apps are known. Grok Bot has many bots in a list. ChatGPT has one, its Dot, on a page of its own, and
+/// The titles and class names are the app's own, so a new version of the app can break this.
+/// Grok Bot has many bots in a list. ChatGPT has one, its Dot, on a page of its own, and
 /// describes that page only while its window is not minimized.
 enum BotApp {
     static let isChatGPT = ProcessInfo.processInfo.environment["BOT_APP"] != "grok"
@@ -18,37 +14,32 @@ enum BotApp {
     static let endDictation = "Stop dictation"
     static let dropDictation = "Cancel dictation" // ChatGPT only. It leaves the message box as it was
     static let send = isChatGPT ? "Send" : "Send message"
-    /// The button that holds the open chat's name. In ChatGPT it also holds the Dot's picture, above the name.
     private static let chatDetails = isChatGPT ? "Open your dot" : "View conversation details"
     private static let chatRow = isChatGPT ? "message-row" : "sand-transcript-row"
     private static let chatBusy = "sand-activity-slot"
     private static let pressed: Set<String> = [kAXButtonRole, kAXCheckBoxRole, kAXPopUpButtonRole]
     private static let mostElements = 8000
-    private static let attachment = #/Remove .+\.\w+/# // a file name follows
+    private static let attachment = #/Remove .+\.\w+/#
 
     struct Button {
         let title: String
         let element: AXUIElement
     }
 
-    /// One entry of the open chat as it is drawn: its pieces of text, and how far they are from its two sides.
     struct Row {
         var sender = "" // ChatGPT names who wrote an entry. Grok Bot does not
         var pieces: [String] = []
-        var left = CGFloat.infinity // of the leftmost piece, on the screen
+        var left = CGFloat.infinity
         var right = -CGFloat.infinity
         var frame = CGRect.zero
     }
 
-    /// One look at the app's main window.
     struct Look {
         var buttons: [Button] = []
         var openChat: String?
-        /// Where the open chat's character is drawn, in points of the window. ChatGPT only.
         var face: CGRect?
         var messageBox: AXUIElement?
         var draft = ""
-        /// The buttons that take an attachment out of the message box. ChatGPT only.
         var attachments: [Button] = []
         var transcript: [Row] = []
         var busy = false
@@ -90,7 +81,7 @@ enum BotApp {
     private static func application() -> AXUIElement? {
         guard AXIsProcessTrusted(), let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return nil }
         let element = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(element, 0.5) // a hung app must not stall the helper
+        AXUIElementSetMessagingTimeout(element, 0.5)
         return element
     }
 
@@ -123,7 +114,6 @@ enum BotApp {
         return rect
     }
 
-    /// Every piece of text inside `element` that is not blank, in the order the app gives them.
     private static func eachText(in element: AXUIElement, seen: inout Int, _ visit: (String, AXUIElement) -> Void) {
         seen += 1
         guard seen < mostElements else { return }
@@ -210,13 +200,11 @@ enum BotApp {
         AXUIElementSetAttributeValue(box, kAXValueAttribute as CFString, text as CFString)
     }
 
-    /// Puts a picture into the message box of the open chat.
     static func attach(_ png: Data, in look: Look) -> Bool {
         guard let app = application(), let box = look.messageBox else { return false }
         return Picture.paste(png, into: box, of: app) { self.look()?.attachments.isEmpty == false }
     }
 
-    /// Takes the text and the attachments out of the message box.
     static func clearMessageBox(in look: Look) {
         look.attachments.forEach { press($0) }
         if let box = look.messageBox, !look.draft.isEmpty { write("", in: box) }
@@ -243,9 +231,8 @@ enum BotApp {
         for title in [endCall, endDictation] { if let button = look.button(title) { press(button) } }
     }
 
-    /// The open chat as lines, oldest first, each from the bot, from the owner ("me") or from the app itself ("note").
     /// The app draws the bot's entries from the left edge under the bot's name, the owner's against the right edge,
-    /// and its own notes in the middle. The name and the times of day it prints with an entry are left out.
+    /// and its own notes in the middle.
     static func thread(in look: Look, with bot: String) -> [ChatLine] {
         look.transcript.compactMap { row in
             var pieces = row.pieces.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -253,14 +240,12 @@ enum BotApp {
             let named = pieces.first.map { normalized($0) == normalized(bot) } ?? false
             if named || pieces.first.map({ normalized($0) == normalized(row.sender) }) == true { pieces.removeFirst() }
             guard !pieces.isEmpty, row.frame.width > 0 else { return nil }
-            // An entry that says who wrote it is the bot's or the owner's.
             if !row.sender.isEmpty { return ChatLine(from: named ? "bot" : "me", text: pieces.joined(separator: " ")) }
             let fromLeft = (row.left - row.frame.minX) / row.frame.width, fromRight = (row.frame.maxX - row.right) / row.frame.width
             return ChatLine(from: named || fromLeft < 0.08 ? "bot" : fromRight < 0.08 ? "me" : "note", text: pieces.joined(separator: " "))
         }
     }
 
-    /// What the bot answered: its lines after the last line that holds `sent`. nil when that line is not drawn.
     static func reply(to sent: String, in thread: [ChatLine]) -> String? {
         let wanted = lettersAndDigits(sent)
         guard !wanted.isEmpty, let at = thread.lastIndex(where: { lettersAndDigits($0.text).contains(wanted) }) else { return nil }

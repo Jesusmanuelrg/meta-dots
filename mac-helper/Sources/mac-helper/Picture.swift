@@ -2,12 +2,10 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-/// A picture from the glasses' camera, put into ChatGPT's message box.
 enum Picture {
     private static let mostPixelsPerSide = 4096
     private static let keyV: CGKeyCode = 9
 
-    /// The same picture as PNG, drawn anew: only pixels reach the clipboard, whatever the glasses sent.
     static func png(fromJPEG data: Data) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetType(source) as String? == UTType.jpeg.identifier,
               let sizes = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -20,8 +18,7 @@ enum Picture {
         return CGImageDestinationFinalize(png) ? out as Data : nil
     }
 
-    /// Pastes `png` into `box` of `app`, then calls `arrived` until it is true. The app takes a paste only while it is
-    /// in front, so it comes forward for about half a second. The clipboard gets back what it held.
+    /// The app takes a paste only while it is in front, so it comes forward for about half a second.
     static func paste(_ png: Data, into box: AXUIElement, of app: AXUIElement, arrived: () -> Bool) -> Bool {
         let clipboard = NSPasteboard.general
         let held = (clipboard.pasteboardItems ?? []).map { item in

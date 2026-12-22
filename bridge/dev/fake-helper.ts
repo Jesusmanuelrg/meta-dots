@@ -1,5 +1,3 @@
-// Stands in for mac-helper: the same stdio format, with three made-up bots. Picking one plays a moment of silence.
-// FAKE_BUSY=1 behaves like a helper that finds another one capturing: one log record, then exit with HELPER_EXIT_BUSY.
 import { HELPER_EXIT_BUSY, LOOK, RECORD, type BotAction, type PictureAction, type BotLook, type Bots, type Chat, type HelperCommand } from "../../shared/protocol.ts";
 
 const out = Bun.stdout.writer();
@@ -20,7 +18,6 @@ if (process.env.FAKE_BUSY === "1") {
 
 const bots: Bots = { app: "Fake Bots", names: ["Ada", "Bo", "Cy"], picked: 0, working: [false, true, false], calling: false, canCall: true, canShow: true };
 
-// A made-up character: a body of `lobes` bumps around a disc, and two upright eyes.
 function look(name: string, color: string, lobes: number): BotLook {
   const outline = Array.from({ length: LOOK.angles }, (_, step) => 0.72 + 0.1 * Math.cos((lobes * 2 * Math.PI * step) / LOOK.angles));
   const eye = (x: number) => ({ x, y: -0.12, length: 0.24, width: 0.1, angle: Math.PI / 2 });
@@ -31,7 +28,6 @@ emit("status", { needs: null });
 emit("bots", bots);
 emit("looks", [look("Ada", "#e8442e", 5), look("Bo", "#3b6cf6", 3), look("Cy", "#111111", 0)]);
 
-// The fake app hears "hello" and answers with the bot's name.
 function act(action: BotAction | PictureAction) {
   const name = bots.names[bots.picked]!;
   const heard: Chat["thread"] = [{ from: "me", text: "hello" }];
@@ -63,4 +59,4 @@ for await (const line of console) {
     emit("audio", Buffer.alloc(480));
   }
 }
-process.exit(0); // stdin closed: the bridge is gone
+process.exit(0);

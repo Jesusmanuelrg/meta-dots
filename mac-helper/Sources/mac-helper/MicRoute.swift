@@ -1,8 +1,6 @@
 import CoreAudio
 import Foundation
 
-/// Points the Mac's default input at the virtual microphone while the helper runs, and puts it back after.
-/// The previous input is kept in a file for that long, so a helper that died is cleaned up by the next one.
 enum MicRoute {
     static let virtualMicName = ProcessInfo.processInfo.environment["VOICE_DEVICE"] ?? "BlackHole 2ch"
     private static let previousFile = URL(fileURLWithPath: userTemporaryDirectory ?? NSTemporaryDirectory()).appendingPathComponent("mac-helper-previous-input")
@@ -42,7 +40,6 @@ enum MicRoute {
         return AudioObjectSetPropertyData(system, &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &id) == noErr
     }
 
-    /// The Mac's own microphone, for when the input to go back to is unplugged or was never known.
     private static func builtInInput() -> AudioDeviceID? {
         devices().first { device in
             var transport: UInt32 = 0
@@ -55,15 +52,12 @@ enum MicRoute {
         }
     }
 
-    /// Returns nil when the virtual microphone is the input afterwards, else why not.
     static func engage() -> String? {
         guard let target = devices().first(where: { string($0, kAudioObjectPropertyName) == virtualMicName }) else {
             return "no audio device named \(virtualMicName)"
         }
         guard let current = defaultInput() else { return "cannot read the Mac's input device" }
-        // Already there: the file still names the input to go back to.
         if current == target, FileManager.default.fileExists(atPath: previousFile.path) { return nil }
-        // The virtual microphone is never an input to go back to: nobody can speak into it.
         guard let uid = string(current == target ? builtInInput() ?? current : current, kAudioDevicePropertyDeviceUID),
               (try? uid.write(to: previousFile, atomically: true, encoding: .utf8)) != nil else {
             return "cannot remember the current input, so it was left alone"
@@ -71,8 +65,6 @@ enum MicRoute {
         return current == target || setDefaultInput(target) ? nil : "could not switch the input to \(virtualMicName)"
     }
 
-    /// Puts back the input that `engage` replaced. Does nothing when there is nothing to put back.
-    /// Returns a note when the previous input could not be restored.
     @discardableResult
     static func release() -> String? {
         guard let uid = try? String(contentsOf: previousFile, encoding: .utf8) else { return nil }

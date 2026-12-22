@@ -19,7 +19,6 @@ const BACKOFF_MAX_MS = 5000;
 const STABLE_RUN_MS = 5000;
 const SHORTEST_KEY = 16;
 const PLAYER_EXIT_MS = 3000;
-// A talk may bring this many times the voice its length allows, and a chunk more, before it is dropped.
 const VOICE_SLACK = 4;
 
 export const NO_VIRTUAL_MIC = "No virtual microphone on the Mac";
@@ -30,13 +29,9 @@ export type BridgeOptions = {
   port: number;
   helper: string;
   helperEnv?: Record<string, string>;
-  // A socket must carry it as ?k=. The socket is the only way to hear a bot or to talk to it.
   accessKey: string;
-  // Command that plays one talk, a WebM/Opus stream on its stdin, into the virtual microphone. Unset: no voice.
   player?: string[];
-  // The player gets this long after the last chunk to play out what it has queued before its input closes.
   playerDrainMs?: number;
-  // How long the helper keeps running after the last client left, so a reconnect does not restart the capture.
   helperGraceMs?: number;
   log?: (line: string) => void;
 };
@@ -45,19 +40,16 @@ type Client = { id: number; saidHello: boolean };
 type Socket = ServerWebSocket<Client>;
 type Proc = Subprocess<"pipe", "pipe", "inherit">;
 
-// What the running helper has told so far, for glasses that connect later.
 type Known = { status?: HelperStatus; bots?: Bots; looks?: BotLook[]; chat?: Chat };
 
-// The helper lifecycle. This is the only record of whether a helper exists and why.
-// The helper runs only while a client that said hello is connected, plus the grace period.
 type HelperState =
   | { at: "stopped" }
   | { at: "running"; proc: Proc; startedAt: number; known: Known }
-  | { at: "grace"; proc: Proc; startedAt: number; known: Known; timer: Timer } // nobody watches
-  | { at: "stopping"; proc: Proc } // killed. The next start waits for the exit, which frees the capture lock
-  | { at: "backoff"; timer: Timer } // died while watched, restart pending
-  | { at: "blocked" } // another helper captures this Mac. The next hello tries again
-  | { at: "closed" }; // the bridge was stopped
+  | { at: "grace"; proc: Proc; startedAt: number; known: Known; timer: Timer }
+  | { at: "stopping"; proc: Proc }
+  | { at: "backoff"; timer: Timer }
+  | { at: "blocked" }
+  | { at: "closed" };
 
 export function startBridge(options: BridgeOptions) {
   if (options.accessKey.length < SHORTEST_KEY) throw new Error(`the access key has fewer than ${SHORTEST_KEY} characters`);
@@ -185,13 +177,11 @@ export function startBridge(options: BridgeOptions) {
     }
   }
 
-  // The one talk in progress. There is one virtual microphone, so a new talk ends the previous one.
   type Talk = { owner: Socket; kind: TalkKind; proc: Subprocess<"pipe", "ignore", "inherit">; startedAt: number; bytes: number };
   let talk: Talk | null = null;
 
   const closeVoice = (kind: TalkKind, played: boolean) => tellHelper({ act: kind === "call" ? "call.end" : played ? "message.send" : "message.cancel" });
 
-  // An ended talk whose last words are still playing. A new talk of another kind does not wait for them.
   let closing: Talk | null = null;
   function finishClosing(ended: Talk) {
     if (closing !== ended) return;
@@ -221,7 +211,6 @@ export function startBridge(options: BridgeOptions) {
     log(`client ${ws.data.id} started a ${kind}`);
     tellHelper(picture ? { act: "message.show", picture } : { act: kind === "call" ? "call.start" : "message.start" });
     send(ws, { t: "talk", on: true });
-    // The player ends by itself after the talk. Ending earlier means it could not play.
     proc.exited.then((code) => {
       if (talk !== mine) return;
       talk = null;
@@ -266,7 +255,6 @@ export function startBridge(options: BridgeOptions) {
   }
 
   async function serveStatic(pathname: string) {
-    // The page address carries the access key, so it must never leave in a Referer header.
     const headers = {
       "cache-control": "no-store",
       "referrer-policy": "no-referrer",
@@ -286,7 +274,6 @@ export function startBridge(options: BridgeOptions) {
   let nextClientId = 1;
   const server: Server<Client> = Bun.serve<Client, never>({
     port: options.port,
-    // This Mac only, which is all a tunnel needs.
     hostname: "127.0.0.1",
     development: false, // its error page shows source and paths
     fetch(req, srv) {
@@ -322,7 +309,6 @@ export function startBridge(options: BridgeOptions) {
           case "hello": {
             ws.data.saidHello = true;
             helperWanted();
-            // From a helper that is not up yet, all this comes by itself once it is.
             const { status, bots, looks, chat } = live()?.known ?? {};
             if (status) send(ws, { t: "status", ...status });
             if (bots) send(ws, { t: "bots", ...bots });

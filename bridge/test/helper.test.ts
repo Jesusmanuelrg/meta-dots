@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { HELPER_BUSY } from "../src/bridge.ts";
 import { sleep, TestClient, testBridge } from "./client.ts";
 
-// What the operating system says: whether the process still runs.
 function runs(pid: number) {
   try {
     process.kill(pid, 0);

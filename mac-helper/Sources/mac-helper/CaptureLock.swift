@@ -3,7 +3,7 @@ import Foundation
 /// An advisory lock on a file in the per-user temporary directory. The kernel drops it when the process
 /// ends, by exit, crash or SIGKILL, so there is never a stale lock to clean up.
 enum CaptureLock {
-    case held(Int32) // the open file descriptor, kept for the life of the process
+    case held(Int32)
     case heldByAnother
     case unavailable(String)
 
