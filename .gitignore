@@ -1,0 +1,5 @@
+.build/
+node_modules/
+mac-helper/check/out/
+.DS_Store
+.env

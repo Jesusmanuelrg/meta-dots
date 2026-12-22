@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Meta Dots</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <div id="bots" hidden>
+      <canvas id="bot-face"></canvas>
+      <video id="bot-camera" muted playsinline></video>
+      <ul id="bot-list"></ul>
+      <div id="bot-thread"></div>
+      <p id="bot-name"></p>
+      <p id="bot-status" role="status"></p>
+      <p id="bot-menu"><span data-do="call">Call</span><span data-do="message">Message</span><span data-do="show">Show</span></p>
+      <p id="bot-heard"></p>
+      <p id="bot-reply" role="status"></p>
+    </div>
+    <div id="line" role="status" hidden></div>
+    <noscript>This page needs JavaScript.</noscript>
+  </body>
+</html>
