@@ -3,13 +3,13 @@ import { createCamera } from "./camera.js";
 
 export const SWIPES = { ArrowLeft: ["side", -1], ArrowRight: ["side", 1], ArrowUp: ["up"], ArrowDown: ["down"] };
 const SCROLL_BY = 0.6;
-const FACE_SCALE = { browse: 0.82, menu: 0.7, call: 0.88, listen: 0.42, read: 0.24 };
-const GLIDE_MS = 400;
-const FRAME_MS = 12;
-const STATUS = { sending: "Sending", waiting: "Thinking" };
+const HIDDEN_FACE = 0.82;
+const GLIDE_MS = 400; // a little longer than the glide of --bot-scale in style.css
+const FRAME_MS = 12; // a timer set this much early still meets the next screen refresh
+const ANSWERING = { sending: "Sending", waiting: "Thinking" };
 const UNSENT = ["opening", "listening", "sending"];
 
-export function createBots({ send, startTalk, stopTalk, notice, problem, voice }) {
+export function createBots({ send, mic, notice, problem, voice }) {
   const $ = (id) => document.getElementById(id);
   const body = document.body;
   const blob = createBlob($("bot-face"));
@@ -21,6 +21,7 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
   let inView = null;
   let view = "browse";
   let option = "call";
+  let talking = false;
   let cameraFrom = "menu";
 
   const name = () => bots?.names[at];
@@ -38,14 +39,11 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
       pill.classList.toggle("picked", pill.dataset.do === option);
       pill.hidden = pill.dataset.do === "show" && !bots?.canShow;
     }
-    $("bot-status").textContent =
-      view === "call" ? (chat?.state === "sending" ? "Showing" : bots?.calling ? "On a call" : "Calling")
-      : view === "listen" ? (chat?.state === "listening" ? "Listening" : "Getting ready")
-      : view === "read" ? (STATUS[chat?.state] ?? "")
-      : view === "browse" && bots?.working[at] ? "Working"
-      : "";
-    $("bot-heard").textContent = view === "listen" || view === "read" ? (chat?.heard ?? "") : view === "call" ? (chat?.reply ?? "") : "";
-    $("bot-reply").textContent = view === "read" ? (chat?.reply ?? "") : "";
+    const { face = HIDDEN_FACE, status, heard, reply } = views[view];
+    body.style.setProperty("--bot-scale", face);
+    $("bot-status").textContent = status?.() ?? "";
+    $("bot-heard").textContent = heard?.() ?? "";
+    $("bot-reply").textContent = reply?.() ?? "";
     if (view === "list") renderList();
     if (view === "thread") renderThread();
     drawFace();
@@ -97,11 +95,17 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
   }
 
   function dictate(picture) {
-    if (UNSENT.includes(chat?.state)) return;
+    if (UNSENT.includes(chat?.state) || !mic.start({ as: "message", picture })) return false;
     chat = null;
     $("bot-reply").scrollTop = 0;
-    startTalk("message", picture);
     show("listen");
+    return true;
+  }
+
+  function call() {
+    if (!mic.start({ as: "call" })) return;
+    chat = null;
+    show("call");
   }
 
   async function openCamera() {
@@ -123,15 +127,19 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
 
   const scroll = (id, by) => $(id).scrollBy({ top: by * $(id).clientHeight * SCROLL_BY, behavior: "smooth" });
 
+  // face: how large the character is. Left out where it does not show, and then nothing is drawn.
   const views = {
     browse: {
+      face: 0.82,
+      status: () => (talking ? "Talking" : bots?.working[at] ? "Working" : ""),
       side: (by) => go(at + by, by),
       down: () => name() !== undefined && show("list"),
       pinch() {
         if (name() === undefined) return;
-        if (bots.canCall) return show("menu");
-        if (body.classList.contains("talking")) stopTalk();
-        else startTalk("call");
+        if (bots.canCall) show("menu");
+        else if (!bots.handsOff) notice("The bot cannot be reached now");
+        else if (talking) mic.stop();
+        else mic.start({ as: "call" });
       },
     },
     list: {
@@ -141,6 +149,7 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
       pinch: () => show(bots.canCall ? "menu" : "browse"),
     },
     menu: {
+      face: 0.7,
       side(by) {
         const options = [...$("bot-menu").children].filter((pill) => !pill.hidden).map((pill) => pill.dataset.do);
         option = options[(options.indexOf(option) + by + options.length) % options.length];
@@ -150,16 +159,18 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
       pinch() {
         if (option === "message") return dictate();
         if (option === "show") return openCamera();
-        chat = null;
-        startTalk("call");
-        show("call");
+        call();
       },
     },
     call: {
+      face: 0.88,
+      status: () => (chat?.state === "sending" ? "Showing" : bots.calling ? "On a call" : "Calling"),
+      heard: () => chat?.reply,
+      mood: () => (voice() > 0.02 ? "speaking" : "listening"),
       up: () => bots.canShow && bots.calling && openCamera(),
       down: () => views.call.pinch(),
       pinch() {
-        stopTalk();
+        mic.stop();
         show("menu");
       },
     },
@@ -168,23 +179,32 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
       pinch() {
         const picture = camera.take();
         if (!picture) return;
-        if (cameraFrom === "menu") return dictate(picture);
+        if (cameraFrom === "menu") return dictate(picture) || show("menu");
         send({ t: "show", picture });
         show("call");
       },
     },
     listen: {
+      face: 0.42,
+      status: () => (chat?.state === "listening" ? "Listening" : "Getting ready"),
+      heard: () => chat?.heard,
+      mood: () => "listening",
       down() {
         send({ t: "cancel" });
-        stopTalk();
+        mic.stop();
         show("menu");
       },
       pinch() {
-        stopTalk();
+        mic.stop();
         show("read");
       },
     },
     read: {
+      face: 0.24,
+      status: () => ANSWERING[chat?.state],
+      heard: () => chat?.heard,
+      reply: () => chat?.reply,
+      mood: () => ANSWERING[chat?.state] && "thinking",
       side(by) {
         if (by > 0) return show("thread");
         send({ t: "cancel" });
@@ -202,24 +222,20 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
     },
   };
 
-  function mood() {
-    if (view === "listen") return "listening";
-    if (view === "call") return voice() > 0.02 ? "speaking" : "listening";
-    if ((view === "read" || view === "thread") && STATUS[chat?.state]) return "thinking";
-    return bots?.working[at] ? "thinking" : "idle";
-  }
+  const mood = () => views[view].mood?.() || (bots.working[at] ? "thinking" : "idle");
 
   let side = 0;
   let sideAt = 0;
+  // Of the picture in pixels. It shrinks only once the glide to a smaller face has ended.
   function sideNow(ms) {
-    const wanted = Math.round($("bot-face").clientWidth * Math.min(devicePixelRatio, 2) * FACE_SCALE[view]);
+    const wanted = Math.round($("bot-face").clientWidth * Math.min(devicePixelRatio, 2) * views[view].face);
     if (wanted >= side) sideAt = ms;
     if (wanted >= side || ms - sideAt > GLIDE_MS) side = wanted;
     return side;
   }
 
   let pending = false;
-  const faceShows = () => blob && name() !== undefined && !document.hidden && view in FACE_SCALE;
+  const faceShows = () => blob && name() !== undefined && !document.hidden && views[view].face;
   function drawFace() {
     if (pending || !faceShows()) return;
     pending = true;
@@ -241,7 +257,8 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
     onBots(msg) {
       const first = bots === null;
       const known = msg.names.indexOf(inView);
-      if (known >= 0 && known !== msg.picked && !bots.names.length) send({ t: "pick", bot: inView });
+      const isHelperNew = !bots?.names.length;
+      if (isHelperNew && known >= 0 && known !== msg.picked) send({ t: "pick", bot: inView });
       bots = msg;
       at = Math.max(known >= 0 ? known : msg.picked, 0);
       inView = name() ?? inView;
@@ -260,17 +277,19 @@ export function createBots({ send, startTalk, stopTalk, notice, problem, voice }
     onChat(msg) {
       chat = msg;
       if (msg.state === "failed" && (view === "listen" || (view === "call" && !bots?.calling))) {
-        stopTalk();
+        mic.stop();
         show("read");
       }
       render();
     },
 
     onTalk(on) {
-      body.classList.toggle("talking", on);
-      if (on) return;
-      if (view === "camera" && cameraFrom === "call") camera.close();
-      if (view === "call" || view === "listen" || (view === "camera" && cameraFrom === "call")) show("menu");
+      talking = on;
+      if (on) return render();
+      const isShowing = view === "camera" && cameraFrom === "call";
+      if (isShowing) camera.close();
+      if (isShowing || view === "call" || view === "listen") show("menu");
+      else render();
     },
 
     swipe(key) {

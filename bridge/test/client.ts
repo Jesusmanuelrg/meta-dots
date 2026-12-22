@@ -1,9 +1,9 @@
 import { afterEach } from "bun:test";
 import { join } from "node:path";
-import type { ClientMsg, ServerMsg } from "../../shared/protocol.ts";
+import type { ClientMsg, ServerMsg, TalkKind } from "../../shared/protocol.ts";
 import { startBridge, type BridgeOptions } from "../src/bridge.ts";
 
-const KEY = "a-key-for-the-tests";
+export const KEY = "a-key-for-the-tests";
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Received = ServerMsg | { t: "audio"; bytes: number };
@@ -48,6 +48,15 @@ export class TestClient {
 
   send(msg: ClientMsg) {
     this.ws.send(JSON.stringify(msg));
+  }
+
+  private talks = 0;
+  startTalk(as: TalkKind) {
+    this.send({ t: "talk", on: true, id: ++this.talks, as });
+  }
+
+  endTalk() {
+    this.send({ t: "talk", on: false, id: this.talks });
   }
 
   sendRaw(data: string | Uint8Array) {

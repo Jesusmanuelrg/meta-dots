@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { HELPER_BUSY } from "../src/bridge.ts";
-import { sleep, TestClient, testBridge } from "./client.ts";
+import { HELPER_BUSY, HELPER_RESTARTS } from "../src/bridge.ts";
+import { KEY, sleep, TestClient, testBridge } from "./client.ts";
 
 function runs(pid: number) {
   try {
@@ -11,13 +11,20 @@ function runs(pid: number) {
   }
 }
 
-test("serves the page and the shared protocol, and nothing else", async () => {
+test("serves the page with everything it loads, and nothing else", async () => {
   const base = `http://localhost:${testBridge().port}`;
-  expect((await fetch(`${base}/`)).headers.get("content-type")).toContain("text/html");
-  for (const path of ["/style.css", "/app.js", "/bots.js", "/blob.js", "/camera.js"]) expect((await fetch(base + path)).status).toBe(200);
-  const protocol = await (await fetch(`${base}/protocol.js`)).text();
-  expect(protocol).toContain("APP_AUDIO");
-  expect(protocol).not.toContain("export type");
+  const get = async (path: string) => {
+    const answer = await fetch(base + path);
+    expect([path, answer.status]).toEqual([path, 200]);
+    expect(answer.headers.get("referrer-policy")).toBe("no-referrer"); // the address carries the access key
+    expect(answer.headers.get("content-security-policy")).toContain("default-src 'self'");
+    return answer.text();
+  };
+  const loaded = new Set(["/"]);
+  for (const path of loaded) {
+    for (const [, file] of (await get(path)).matchAll(/(?:from |src=|href=)"(?:\.\/)?([\w.]+)"/g)) loaded.add(`/${file}`);
+  }
+  expect([...loaded]).toEqual(expect.arrayContaining(["/style.css", "/app.js", "/protocol.js"]));
   expect((await fetch(`${base}/package.json`)).status).toBe(404);
 });
 
@@ -26,7 +33,8 @@ test("a socket without the right key is refused", async () => {
   const upgrade = { headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" } };
   expect((await fetch(`${base}/ws`, upgrade)).status).toBe(403);
   expect((await fetch(`${base}/ws?k=wrong-key`, upgrade)).status).toBe(403);
-  expect(() => testBridge({ accessKey: "" })).toThrow();
+  expect((await fetch(`${base}/ws?k=${KEY.replace(/.$/, "x")}`, upgrade)).status).toBe(403);
+  expect(() => testBridge({ accessKey: "k".repeat(15) })).toThrow();
 });
 
 test("invalid messages are ignored and the connection stays up", async () => {
@@ -69,20 +77,20 @@ test("a helper that crashes is restarted with a notice, and not when nobody watc
   await client.next("bots");
   const pid = bridge.helperPid()!;
   process.kill(pid, "SIGKILL");
-  expect((await client.next("notice")).text).toBe("Mac helper stopped. Restarting");
+  expect((await client.next("notice")).text).toBe(HELPER_RESTARTS);
   await client.next("bots");
   const second = bridge.helperPid()!;
   expect(second).not.toBe(pid);
   client.close();
   await sleep(100);
   process.kill(second, "SIGKILL");
-  await sleep(1000);
+  await sleep(1600);
   expect(bridge.helperPid()).toBeUndefined();
 });
 
 test("a missing helper gives a notice instead of crashing the bridge", async () => {
   const client = await TestClient.hello(testBridge({ helper: "/nonexistent/mac-helper" }).port);
-  expect(await client.next("notice")).toEqual({ t: "notice", text: "Mac helper stopped. Restarting" });
+  expect(await client.next("notice")).toEqual({ t: "notice", text: HELPER_RESTARTS });
 });
 
 test("a helper that finds another one capturing is not restarted until the next hello", async () => {

@@ -1,3 +1,4 @@
+#!/usr/bin/env bun
 import { HELPER_EXIT_BUSY, LOOK, RECORD, type BotAction, type PictureAction, type BotLook, type Bots, type Chat, type HelperCommand } from "../../shared/protocol.ts";
 
 const out = Bun.stdout.writer();
@@ -16,7 +17,7 @@ if (process.env.FAKE_BUSY === "1") {
   process.exit(HELPER_EXIT_BUSY);
 }
 
-const bots: Bots = { app: "Fake Bots", names: ["Ada", "Bo", "Cy"], picked: 0, working: [false, true, false], calling: false, canCall: true, canShow: true };
+const bots: Bots = { app: "Fake Bots", names: ["Ada", "Bo", "Cy"], picked: 0, working: [false, true, false], calling: false, canCall: true, canShow: true, handsOff: false };
 
 function look(name: string, color: string, lobes: number): BotLook {
   const outline = Array.from({ length: LOOK.angles }, (_, step) => 0.72 + 0.1 * Math.cos((lobes * 2 * Math.PI * step) / LOOK.angles));
@@ -39,7 +40,7 @@ function act(action: BotAction | PictureAction) {
     say({ state: "replied", bot: name, heard: "a picture", reply: `${name} sees it`, thread: [] });
   } else if (action === "message.start" || action === "message.show") {
     say({ state: "opening", bot: name, heard: "", reply: "", thread: [] });
-    say({ state: "listening", bot: name, heard: "hello", reply: "", thread: [] });
+    say({ state: "listening", bot: name, heard: action === "message.show" ? "hello, with a picture" : "hello", reply: "", thread: [] });
   } else if (action === "message.send") {
     say({ state: "waiting", bot: name, heard: "hello", reply: "", thread: heard });
     say({ state: "replied", bot: name, heard: "hello", reply: `${name} here`, thread: [...heard, { from: "bot", text: `${name} here` }] });

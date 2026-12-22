@@ -16,10 +16,10 @@ const helper = Bun.spawn([join(import.meta.dir, "..", ".build/release/mac-helper
 let bots: Bots | null = null;
 let looks: BotLook[] = [];
 const feed = createRecordParser((record) => {
-  if (record.type === "bots") bots = record.bots;
-  else if (record.type === "looks") looks = record.looks;
-  else if (record.type === "status" && record.status.needs) console.log(`needs ${record.status.needs}`);
-  else if (record.type === "log") console.log(`helper: ${record.text}`);
+  if (record.t === "bots") bots = record;
+  else if (record.t === "looks") looks = record.looks;
+  else if (record.t === "status" && record.needs) console.log(`needs ${record.needs}`);
+  else if (record.t === "log") console.log(`helper: ${record.text}`);
 });
 void (async () => {
   for await (const chunk of helper.stdout) feed(chunk);

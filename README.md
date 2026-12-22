@@ -31,9 +31,9 @@ bun install
 bun run dev
 ```
 
-Open the printed URL in a desktop browser. The demo uses three simulated bots and scripted replies. You can try it without glasses or Mac capture permissions.
+Open the printed URL in a desktop browser. The demo uses three simulated bots and scripted replies. You can try it without glasses or Mac capture permissions. It needs ffmpeg, and BlackHole for calls and messages.
 
-To try the message flow, press <kbd>Enter</kbd> to open Ada’s menu, <kbd>→</kbd> to highlight **Message**, then <kbd>Enter</kbd> to start dictation. Press <kbd>Enter</kbd> again to send “hello”. Use the arrow keys for swipes and Enter for a pinch.
+To try the message flow, press <kbd>Enter</kbd> to open Ada’s menu, <kbd>→</kbd> to highlight **Message**, then <kbd>Enter</kbd> to start dictation. Press <kbd>Enter</kbd> again to send “hello”. Use the arrow keys for swipes and Enter for a pinch. A click is a pinch too, and after the first click only clicks count.
 
 ## Setup
 
@@ -55,11 +55,13 @@ To try the message flow, press <kbd>Enter</kbd> to open Ada’s menu, <kbd>→</
 ```bash
 bun install
 bun run build
-ACCESS_KEY=$(openssl rand -hex 16) bun start
+ACCESS_KEY=<key> bun start
 ```
 
+Make the key once with `openssl rand -hex 16` and use the same one each time, so the address on the glasses stays the same.
+
 3. Point your HTTPS tunnel at port `8790`. Use the key printed by the bridge to open `https://your-host/?k=<key>` as a web app on the glasses.
-4. Grant **Screen Recording** and **Accessibility** to the app you launched the bridge from. The first lets the helper see and hear the app. The second lets it press buttons and read the chat. Restart the bridge after granting permissions and update the glasses URL if the key changed.
+4. Grant **Screen Recording** and **Accessibility** to the app you launched the bridge from. The first lets the helper see and hear the app. The second lets it press buttons and read the chat. Restart the bridge after granting permissions.
 
 > [!WARNING]
 > Keep the full URL private. Anyone with the key can read your chat and act through your bots. [How to revoke access](#security)
@@ -84,7 +86,7 @@ Pinch the character to open the menu. Swipe left or right to choose an action, t
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `BOT_APP` | `dot` | `dot` for ChatGPT, `grok` for Grok Bot |
-| `ACCESS_KEY` | random at each start | At least 16 characters. Whoever has it can talk to your bots. Set it to keep the same address |
+| `ACCESS_KEY` | random at each start | At least 16 characters. Whoever has it can talk to your bots |
 | `PORT` | `8790` | Port of the bridge, on this Mac only |
 | `VOICE_DEVICE` | `BlackHole 2ch` | Audio device your voice is played into |
 | `BOT_CONTROL` | on | `0`: press nothing in the app. You start a voice chat there yourself, and a pinch opens your microphone to it |
@@ -97,12 +99,12 @@ Pinch the character to open the menu. Swipe left or right to choose an action, t
 glasses (web page)  <── WebSocket ──>  bridge (Bun)  <── stdio ──>  mac-helper (Swift)
 ```
 
-- `mac-helper` captures the app's window and its sound with ScreenCaptureKit, and works the app through Accessibility.
+- `mac-helper` captures the app's window and its sound with ScreenCaptureKit (`WindowCapture.swift`), reads the app's page through Accessibility (`AppPage.swift`) and presses its buttons (`Conversation.swift`). What differs between the two apps is in `KnownApp.swift`.
 - `bridge` serves the page, passes messages along and plays your voice into the virtual microphone with ffmpeg.
 - `glasses` draws the character, records the microphone and reads the Neural Band.
 - `shared/protocol.ts` is the contract between the three.
 
-**The character.** The helper measures it from the window's picture (`BotLook.swift`): its colour, how far its body reaches in 128 directions, and its two eyes as rounded bars. The glasses get those numbers, and draw the character with WebGL (`glasses/blob.js`) as a fan of 128 triangles lit like a solid. It breathes, blinks and moves with the bot's voice. A Dot that wears something, or is a pet, is not described by those numbers. Then the glasses also get a small picture of it, cut out of the window (`BotSkin.swift`), and lay it over the same body. This repository holds no artwork from either app. The way of describing a character follows [bloub](https://github.com/jeremy-prt/bloub), without its code or shapes.
+**The character.** The helper measures it from the window's picture (`PlainCharacter.swift`): its colour, how far its body reaches in 128 directions, and its two eyes as rounded bars. The glasses get those numbers, and draw the character with WebGL (`glasses/blob.js`) as a fan of 128 triangles lit like a solid. It breathes, blinks and moves with the bot's voice. A Dot that wears something, or is a pet, is not described by those numbers. Then the glasses also get a small picture of it, cut out of the window (`DressedCharacter.swift`), and lay it over the same body. This repository holds no artwork from either app. The way of describing a character follows [bloub](https://github.com/jeremy-prt/bloub), without its code or shapes.
 
 **Finding it.** ChatGPT's Dot is found through Accessibility, with the name you gave it. If you change its name, colour or shape, the glasses follow by themselves. Grok Bot's list is read from the picture, with macOS Vision for the names (`BotFinder.swift`).
 
@@ -112,7 +114,7 @@ glasses (web page)  <── WebSocket ──>  bridge (Bun)  <── stdio ─�
 
 **The right chat.** The helper checks that the open chat is the chosen bot's before it dictates and again before it sends. If it is not, it sends nothing. It leaves alone any call, dictation or draft that it did not start.
 
-The helper runs only while glasses are connected and for ten seconds after, and only one runs per Mac.
+The helper runs only while glasses are connected and for ten seconds after, and only one runs per macOS user.
 
 **Battery.** The character is drawn 15 to 30 times a second, only while a view shows it, and with no more pixels than the view needs. The camera is on only while you see its picture. The sound clock and the link rest while nothing goes on. Once the character is measured, the helper looks at the window once every ten seconds.
 

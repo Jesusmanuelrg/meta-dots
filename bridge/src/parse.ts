@@ -1,25 +1,20 @@
-import { CHAT_STATES, LOOK, PICTURE, RECORD, type BotLook, type Bots, type Chat, type ClientMsg, type HelperStatus } from "../../shared/protocol.ts";
+import { CHAT_STATES, LOOK, PICTURE, RECORD, type ClientMsg, type ServerMsg } from "../../shared/protocol.ts";
 
-export type HelperRecord =
-  | { type: "status"; status: HelperStatus }
-  | { type: "log"; text: string }
-  | { type: "bots"; bots: Bots }
-  | { type: "chat"; chat: Chat }
-  | { type: "looks"; looks: BotLook[] }
-  | { type: "audio"; pcm: Uint8Array };
+// What the helper tells and the glasses get as it is. The last one of each kind holds until the next.
+export type Told = Extract<ServerMsg, { t: "status" | "bots" | "looks" | "chat" }>;
+export type HelperRecord = Told | { t: "log"; text: string } | { t: "audio"; pcm: Uint8Array };
 
 const MAX_RECORD_BYTES = 8 * 1024 * 1024;
 const RECORD_HEADER_BYTES = 5;
 export const MAX_CLIENT_MSG = PICTURE.maxBase64 + 100;
-const text = new TextDecoder();
 
-function parseStatus(json: string): HelperStatus {
+function parseStatus(json: string): Told {
   const { needs } = JSON.parse(json);
   if (needs !== null && needs !== "Screen Recording" && needs !== "Accessibility") throw new Error("invalid status record");
-  return { needs };
+  return { t: "status", needs };
 }
 
-export function parseBots(json: string): Bots {
+function parseBots(json: string): Told {
   const v = JSON.parse(json);
   const ok =
     typeof v?.app === "string" &&
@@ -33,14 +28,15 @@ export function parseBots(json: string): Bots {
     v.working.every((flag: unknown) => typeof flag === "boolean") &&
     typeof v.calling === "boolean" &&
     typeof v.canCall === "boolean" &&
-    typeof v.canShow === "boolean";
+    typeof v.canShow === "boolean" &&
+    typeof v.handsOff === "boolean";
   if (!ok) throw new Error("invalid bots record");
-  return v;
+  return { t: "bots", ...v };
 }
 
 const isPng = (v: unknown) => typeof v === "string" && v.length <= LOOK.maxSkinBase64 && /^iVBORw0KGgo[A-Za-z0-9+/]*=*$/.test(v);
 
-function parseLooks(json: string): BotLook[] {
+function parseLooks(json: string): Told {
   const v = JSON.parse(json);
   const numbers = (list: unknown[]) => list.every((n) => typeof n === "number" && Number.isFinite(n));
   const ok =
@@ -59,10 +55,10 @@ function parseLooks(json: string): BotLook[] {
         (look.skin === undefined || isPng(look.skin)),
     );
   if (!ok) throw new Error("invalid looks record");
-  return v;
+  return { t: "looks", looks: v };
 }
 
-function parseChat(json: string): Chat {
+function parseChat(json: string): Told {
   const v = JSON.parse(json);
   const line = (l: any) => ["me", "bot", "note"].includes(l?.from) && typeof l.text === "string";
   const ok =
@@ -71,16 +67,17 @@ function parseChat(json: string): Chat {
     Array.isArray(v.thread) &&
     v.thread.every(line);
   if (!ok) throw new Error("invalid chat record");
-  return v;
+  return { t: "chat", ...v };
 }
 
 function parseHelperRecord(type: number, body: Buffer): HelperRecord {
-  if (type === RECORD.status) return { type: "status", status: parseStatus(text.decode(body)) };
-  if (type === RECORD.log) return { type: "log", text: text.decode(body) };
-  if (type === RECORD.bots) return { type: "bots", bots: parseBots(text.decode(body)) };
-  if (type === RECORD.audio) return { type: "audio", pcm: body };
-  if (type === RECORD.chat) return { type: "chat", chat: parseChat(text.decode(body)) };
-  if (type === RECORD.looks) return { type: "looks", looks: parseLooks(text.decode(body)) };
+  if (type === RECORD.audio) return { t: "audio", pcm: body };
+  const text = body.toString();
+  if (type === RECORD.log) return { t: "log", text };
+  if (type === RECORD.status) return parseStatus(text);
+  if (type === RECORD.bots) return parseBots(text);
+  if (type === RECORD.chat) return parseChat(text);
+  if (type === RECORD.looks) return parseLooks(text);
   throw new Error(`unknown helper record type ${type}`);
 }
 
@@ -111,9 +108,11 @@ export function parseClientMsg(raw: string): ClientMsg | null {
   }
   if (v?.t === "hello" || v?.t === "cancel" || v?.t === "ping") return { t: v.t };
   if (v?.t === "pick" && typeof v.bot === "string" && v.bot.length <= 200) return { t: "pick", bot: v.bot };
-  if (v?.t === "talk" && v.on === false) return { t: "talk", on: false };
-  if (v?.t === "talk" && v.on === true && v.as === "message" && isJpeg(v.picture)) return { t: "talk", on: true, as: "message", picture: v.picture };
-  if (v?.t === "talk" && v.on === true && (v.as === "call" || v.as === "message") && v.picture === undefined) return { t: "talk", on: true, as: v.as };
   if (v?.t === "show" && isJpeg(v.picture)) return { t: "show", picture: v.picture };
+  if (v?.t !== "talk" || !Number.isSafeInteger(v.id)) return null;
+  if (v.on === false) return { t: "talk", on: false, id: v.id };
+  if (v.on !== true) return null;
+  if (v.as === "message" && isJpeg(v.picture)) return { t: "talk", on: true, id: v.id, as: "message", picture: v.picture };
+  if ((v.as === "call" || v.as === "message") && v.picture === undefined) return { t: "talk", on: true, id: v.id, as: v.as };
   return null;
 }

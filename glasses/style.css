@@ -256,7 +256,6 @@ body[data-bots="read"] #bot-reply {
 }
 
 body[data-bots="menu"] {
-  --bot-scale: 0.7;
   --bot-y: calc(var(--unit) * -14);
 }
 
@@ -265,7 +264,6 @@ body[data-bots="menu"] #bot-name {
 }
 
 body[data-bots="listen"] {
-  --bot-scale: 0.42;
   --bot-y: calc(var(--unit) * -62);
 }
 
@@ -281,12 +279,15 @@ body[data-bots="listen"] #bot-heard {
 }
 
 body[data-bots="read"] {
-  --bot-scale: 0.24;
   --bot-y: calc(var(--unit) * -158);
 }
 
 body[data-bots="read"] #bot-heard {
   top: calc(var(--unit) * 23);
+}
+
+body[data-bots="read"] #bot-heard,
+body[data-bots="call"] #bot-heard {
   font-size: calc(var(--unit) * 3.4);
   white-space: nowrap;
   overflow: hidden;
@@ -308,14 +309,6 @@ body[data-bots="thread"] #bot-face {
   opacity: 0;
 }
 
-body[data-bots="call"] {
-  --bot-scale: 0.88;
-}
-
 body[data-bots="call"] #bot-heard {
   top: calc(var(--unit) * 92);
-  font-size: calc(var(--unit) * 3.4);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
