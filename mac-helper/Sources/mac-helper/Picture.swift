@@ -12,14 +12,11 @@ enum Picture {
               let width = sizes[kCGImagePropertyPixelWidth] as? Int, let height = sizes[kCGImagePropertyPixelHeight] as? Int,
               max(width, height) <= mostPixelsPerSide,
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        let out = NSMutableData()
-        guard let png = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(png, image, nil)
-        return CGImageDestinationFinalize(png) ? out as Data : nil
+        return image.png
     }
 
     /// The app takes a paste only while it is in front, so it comes forward for about half a second.
-    static func paste(_ png: Data, into box: AXUIElement, of app: AXUIElement, arrived: () -> Bool) -> Bool {
+    static func paste(_ png: Data, into box: AXUIElement, of app: AXUIElement, arrived: () throws -> Bool) rethrows -> Bool {
         let clipboard = NSPasteboard.general
         let held = (clipboard.pasteboardItems ?? []).map { item in
             let copy = NSPasteboardItem()
@@ -38,9 +35,9 @@ enum Picture {
         }
 
         let before = frontApplication()
-        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        app.set(kAXFrontmostAttribute, kCFBooleanTrue)
         Thread.sleep(forTimeInterval: 0.15)
-        AXUIElementSetAttributeValue(box, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        box.set(kAXFocusedAttribute, kCFBooleanTrue)
         Thread.sleep(forTimeInterval: 0.08)
         var pid: pid_t = 0
         AXUIElementGetPid(app, &pid)
@@ -50,10 +47,10 @@ enum Picture {
             key?.postToPid(pid)
         }
         Thread.sleep(forTimeInterval: 0.25)
-        if let before { AXUIElementSetAttributeValue(before, kAXFrontmostAttribute as CFString, kCFBooleanTrue) }
+        before?.set(kAXFrontmostAttribute, kCFBooleanTrue)
 
         for _ in 0..<10 {
-            if arrived() { return true }
+            if try arrived() { return true }
             Thread.sleep(forTimeInterval: 0.3)
         }
         return false

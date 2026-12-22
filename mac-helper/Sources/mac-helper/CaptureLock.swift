@@ -3,7 +3,7 @@ import Foundation
 /// An advisory lock on a file in the per-user temporary directory. The kernel drops it when the process
 /// ends, by exit, crash or SIGKILL, so there is never a stale lock to clean up.
 enum CaptureLock {
-    case held(Int32)
+    case held
     case heldByAnother
     case unavailable(String)
 
@@ -12,7 +12,7 @@ enum CaptureLock {
         let path = directory + "mac-helper.capture.lock"
         let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard fd >= 0 else { return .unavailable("cannot open \(path): \(String(cString: strerror(errno)))") }
-        if flock(fd, LOCK_EX | LOCK_NB) == 0 { return .held(fd) }
+        if flock(fd, LOCK_EX | LOCK_NB) == 0 { return .held } // open until the process ends
         let reason = errno
         close(fd)
         if reason == EWOULDBLOCK { return .heldByAnother }

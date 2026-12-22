@@ -68,10 +68,11 @@ enum MicRoute {
     @discardableResult
     static func release() -> String? {
         guard let uid = try? String(contentsOf: previousFile, encoding: .utf8) else { return nil }
-        try? FileManager.default.removeItem(at: previousFile)
         guard let previous = devices().first(where: { string($0, kAudioDevicePropertyDeviceUID) == uid }) ?? builtInInput() else {
             return "the previous input device is gone, so the input stays on \(virtualMicName)"
         }
-        return setDefaultInput(previous) ? nil : "could not switch the input back"
+        guard setDefaultInput(previous) else { return "could not switch the input back" }
+        try? FileManager.default.removeItem(at: previousFile)
+        return nil
     }
 }

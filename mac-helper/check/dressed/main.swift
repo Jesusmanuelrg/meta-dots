@@ -132,9 +132,9 @@ func picture(of one: Case, shifted: CGFloat = 0) -> CVPixelBuffer {
 
 var looks: [BotLook] = [], wrong = 0
 for one in cases {
-    let around = UInt8((16 + 219 * one.background).rounded())
+    let around = Int((16 + 219 * one.background).rounded())
     func look(shifted: CGFloat) -> BotLook? {
-        BotLooks.look(of: FoundBot(name: one.name, rect: face, background: around), in: picture(of: one, shifted: shifted), windowSize: points, dressed: true)
+        BotLook.measured(FoundBot(name: one.name, rect: face, background: around), in: WindowShot(buffer: picture(of: one, shifted: shifted), size: points, displayScale: scale), mayBeDressed: true)
     }
     guard let first = look(shifted: 0), let again = look(shifted: 0.5) else { print("WRONG \(one.name): no look"); wrong += 1; continue }
     looks.append(first)

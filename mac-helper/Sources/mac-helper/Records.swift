@@ -25,16 +25,22 @@ struct Status: Encodable {
     }
 }
 
+enum ChatState: String, Encodable {
+    case idle, opening, listening, sending, waiting, replied, failed
+}
+
 struct ChatStatus: Encodable, Equatable {
-    var state: String
+    var state: ChatState
     var bot: String
-    var heard: String
-    var reply: String
+    var heard = ""
+    var reply = ""
     var thread: [ChatLine] = []
 }
 
 struct ChatLine: Encodable, Equatable {
-    let from: String
+    enum Sender: String, Encodable { case me, bot, note }
+
+    let from: Sender
     let text: String
 }
 
@@ -46,6 +52,7 @@ struct BotsStatus: Encodable, Equatable {
     let calling: Bool
     let canCall: Bool
     let canShow: Bool
+    let handsOff: Bool
 }
 
 final class RecordWriter {
@@ -77,7 +84,7 @@ final class RecordWriter {
                 if n > 0 {
                     offset += n
                 } else if errno != EINTR && errno != EAGAIN {
-                    exit(0)
+                    return // the reader is gone. Then stdin ends too, and that ends the helper
                 }
             }
         }

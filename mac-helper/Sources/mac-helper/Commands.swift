@@ -2,14 +2,14 @@ import Foundation
 
 enum Command {
     case pick(String)
-    case act(BotAction, picture: Data?)
+    case act(BotAction, picture: Data?) // a JPEG
 
     init?(line: String) {
         guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return nil }
         if let name = object["pick"] as? String {
             self = .pick(name)
         } else if let action = (object["act"] as? String).flatMap(BotAction.init(rawValue:)) {
-            self = .act(action, picture: (object["picture"] as? String).flatMap { Data(base64Encoded: $0) }.flatMap(Picture.png))
+            self = .act(action, picture: (object["picture"] as? String).map { Data(base64Encoded: $0) ?? Data() })
         } else {
             return nil
         }
