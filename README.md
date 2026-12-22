@@ -1,22 +1,43 @@
-# Meta Dots
+<h1 align="center"><img src="docs/brand/banner.jpeg" width="100%" alt="Meta Dots for Meta Ray-Ban Display"></h1>
 
-Talk to your ChatGPT Dot from Meta Ray-Ban Display glasses. The Dot floats on the display as its own character. You call it, dictate a message and read the answer, or show it what you see.
+<p align="center">
+  <strong>Talk to your ChatGPT Dot, read its replies, or show it what you see.</strong><br>
+  Your character floats in the lens. Your Mac runs the conversation.
+</p>
 
-It also works with the bots of Grok Bot, one app per run.
+<p align="center">
+  <a href="#desktop-demo">Try the demo</a> ·
+  <a href="#setup">Set up your glasses</a> ·
+  <a href="#gestures">Gestures</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="LICENSE">MIT license</a>
+</p>
 
-Neither app has an API for this. A small helper on your Mac watches the app's window, presses the app's own buttons and reads its text through macOS Accessibility. The app keeps running on your Mac, signed in as you.
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/message.jpeg">
+  <img src="docs/brand/demo.gif" width="100%" alt="Desktop demo switching between Ada and Bo, then sending hello to Ada and reading her reply. The panel pairs each keyboard shortcut with its Neural Band gesture.">
+</picture>
 
-## Use it
+<p align="center"><sub>Recorded in the desktop demo with simulated bots · <a href="docs/brand/message.jpeg">View still screenshots</a></sub></p>
 
-The Neural Band sends swipes and pinches.
+Meta Dots connects your glasses to **ChatGPT** or **Grok Bot**, one Mac app at a time. A small helper reads the app’s window and operates its controls through macOS Accessibility. You stay signed in on your Mac.
 
-- A pinch on the character offers Call, Message or Show. A swipe left or right picks one, a pinch takes it, a swipe down goes back.
-- **Call.** You hear the bot in the glasses. A pinch or a swipe down hangs up.
-- **Message.** You dictate once the glasses say "Listening". A pinch sends the message and a swipe down drops it. The answer appears as text. Swipe up or down to scroll it, right to see the whole chat, left to go back. A pinch dictates the next message.
-- **Show.** The camera opens and you see its picture. A pinch takes the picture and starts a message about it, so you can ask "what is this?". A swipe down closes the camera. During a call, a swipe up opens the camera and a pinch sends the picture into the chat. ChatGPT only.
-- With several bots, a swipe left or right shows another one, and a swipe down lists them all.
+## Desktop demo
 
-## Requirements
+With [Bun](https://bun.sh) 1.3 or later, run these commands from the repository root.
+
+```bash
+bun install
+bun run dev
+```
+
+Open the printed URL in a desktop browser. The demo uses three simulated bots and scripted replies. You can try it without glasses or Mac capture permissions.
+
+To try the message flow, press <kbd>Enter</kbd> to open Ada’s menu, <kbd>→</kbd> to highlight **Message**, then <kbd>Enter</kbd> to start dictation. Press <kbd>Enter</kbd> again to send “hello”. Use the arrow keys for swipes and Enter for a pinch.
+
+## Setup
+
+### What you need
 
 - macOS 14 or later, with the Swift toolchain
 - The ChatGPT app with a Dot, or Grok Bot, open and signed in
@@ -26,7 +47,10 @@ The Neural Band sends swipes and pinches.
 - Meta Ray-Ban Display with Developer Mode, to add a web app by its address. Meta gives such an app the camera and microphone only on software v131 or later and with a [verified developer account](https://wearables.developer.meta.com/docs/develop/webapps/build/camera-and-mic/)
 - An HTTPS address that reaches your Mac, for example a Cloudflare Tunnel
 
-## Run it
+### Connect your glasses
+
+1. Open your Dot’s page in ChatGPT and keep the window visible. For Grok Bot, open the bot list in light appearance and set `BOT_APP=grok` when starting the bridge.
+2. Build the Mac helper and start the bridge.
 
 ```bash
 bun install
@@ -34,11 +58,28 @@ bun run build
 ACCESS_KEY=$(openssl rand -hex 16) bun start
 ```
 
-The bridge prints its address with the key. Point your tunnel at port 8790 and open `https://your-host/?k=<key>` as a web app on the glasses.
+3. Point your HTTPS tunnel at port `8790`. Use the key printed by the bridge to open `https://your-host/?k=<key>` as a web app on the glasses.
+4. Grant **Screen Recording** and **Accessibility** to the app you launched the bridge from. The first lets the helper see and hear the app. The second lets it press buttons and read the chat. Restart the bridge after granting permissions and update the glasses URL if the key changed.
 
-macOS asks for two permissions, for the app you start the bridge from. Screen Recording lets the helper see the window and hear the app. Accessibility lets it press buttons and read the chat. The glasses say which one is missing. After you grant one, restart the bridge.
+> [!WARNING]
+> Keep the full URL private. Anyone with the key can read your chat and act through your bots. [How to revoke access](#security)
 
-Before you connect, open your Dot's page in ChatGPT and do not minimize the window. For Grok Bot, show its list of bots in the light appearance.
+## Gestures
+
+Pinch the character to open the menu. Swipe left or right to choose an action, then pinch to confirm.
+
+| Action | Neural Band controls |
+| --- | --- |
+| **Call** | Listen through the glasses. Pinch or swipe down to hang up. |
+| **Message** | Speak when you see “Listening”. Pinch to send or swipe down to discard. Pinch again after the reply to dictate another message. |
+| **Read** | Swipe up or down to scroll a reply. Swipe right for the full conversation and left to return. |
+| **Show** · ChatGPT only | Pinch to take a photo and start a question about it. Swipe down to close the camera. During a call, swipe up to open the camera and pinch to send the photo. |
+| **Switch bots** | From the character view, swipe left or right to switch bots or down to list them all. |
+
+> [!NOTE]
+> Camera support hasn’t been tested on the glasses yet. See [known limits](#limits).
+
+## Configuration
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -49,8 +90,6 @@ Before you connect, open your Dot's page in ChatGPT and do not minimize the wind
 | `BOT_CONTROL` | on | `0`: press nothing in the app. You start a voice chat there yourself, and a pinch opens your microphone to it |
 | `BOT_KEEP_MIC` | off | `1`: leave the Mac's input device alone |
 | `HELPER` | the release build | Helper to run |
-
-To try the page without glasses or permissions, run `bun run dev` and open the printed address in a desktop browser. It uses three made-up bots. The arrow keys are swipes and Enter is a pinch.
 
 ## How it works
 
@@ -106,6 +145,8 @@ bun run dressed
 
 `look` runs the real helper against the open app for a few seconds, lists the bots with what it measured, and writes a picture drawn from those numbers. It presses nothing and leaves your input device alone. `dressed` needs no app: it draws made-up characters, plain and with glasses, headphones or a hat, and checks what the helper takes of each.
 
-## License
+## License and credits
 
-MIT. Not affiliated with OpenAI, SpaceXAI or Meta.
+[MIT](LICENSE) © 2026 Jesusmanuelrg. Independent project, unaffiliated with OpenAI, SpaceXAI or Meta.
+
+The [orange icon](docs/brand/icon.png) takes its shape from Ada in the demo. The banner uses cropped and repositioned details from [*Earthrise*](https://commons.wikimedia.org/wiki/File:NASA-Apollo8-Dec24-Earthrise.jpg), photographed by William Anders on Apollo 8 (NASA, 1968). The animated guide pairs captures from `bun run dev` with an illustrated control panel.
