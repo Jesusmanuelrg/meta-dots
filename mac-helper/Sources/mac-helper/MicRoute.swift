@@ -40,16 +40,32 @@ enum MicRoute {
         return AudioObjectSetPropertyData(system, &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &id) == noErr
     }
 
+    private static func transport(_ device: AudioDeviceID) -> UInt32 {
+        var transport: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var type = address(kAudioDevicePropertyTransportType)
+        return AudioObjectGetPropertyData(device, &type, 0, nil, &size, &transport) == noErr ? transport : 0
+    }
+
+    private static func hasInput(_ device: AudioDeviceID) -> Bool {
+        var streams = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+        var streamBytes: UInt32 = 0
+        return AudioObjectGetPropertyDataSize(device, &streams, 0, nil, &streamBytes) == noErr && streamBytes > 0
+    }
+
     private static func builtInInput() -> AudioDeviceID? {
-        devices().first { device in
-            var transport: UInt32 = 0
-            var size = UInt32(MemoryLayout<UInt32>.size)
-            var type = address(kAudioDevicePropertyTransportType)
-            guard AudioObjectGetPropertyData(device, &type, 0, nil, &size, &transport) == noErr, transport == kAudioDeviceTransportTypeBuiltIn else { return false }
-            var streams = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
-            var streamBytes: UInt32 = 0
-            return AudioObjectGetPropertyDataSize(device, &streams, 0, nil, &streamBytes) == noErr && streamBytes > 0
+        devices().first { transport($0) == kAudioDeviceTransportTypeBuiltIn && hasInput($0) }
+    }
+
+    /// When the input in use disconnects, macOS falls back to the one chosen before it. After a talk that is the
+    /// virtual microphone, so every real microphone is chosen once first, the Mac's own last.
+    private static func chooseRealInputs(before previous: AudioDeviceID) {
+        let real = [kAudioDeviceTransportTypeUSB, kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE, kAudioDeviceTransportTypeBuiltIn]
+        let ranked = devices().compactMap { device -> (device: AudioDeviceID, rank: Int)? in
+            guard device != previous, hasInput(device), let rank = real.firstIndex(of: transport(device)) else { return nil }
+            return (device, rank)
         }
+        for choice in ranked.sorted(by: { $0.rank < $1.rank }) { _ = setDefaultInput(choice.device) }
     }
 
     static func engage() -> String? {
@@ -71,6 +87,7 @@ enum MicRoute {
         guard let previous = devices().first(where: { string($0, kAudioDevicePropertyDeviceUID) == uid }) ?? builtInInput() else {
             return "the previous input device is gone, so the input stays on \(virtualMicName)"
         }
+        chooseRealInputs(before: previous)
         guard setDefaultInput(previous) else { return "could not switch the input back" }
         try? FileManager.default.removeItem(at: previousFile)
         return nil
